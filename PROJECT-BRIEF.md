@@ -1,0 +1,77 @@
+﻿# Shoshin | Product and engineering brief
+
+**Decision** — Keep the free, browser-based workspace. Make opening, checking and saving a document reliable on an ordinary phone before expanding the catalogue. A user should be able to tell which file is open, what will change and how to recover if the result is wrong.
+
+**Audience** — People combining, reducing or signing documents, and Indian applicants preparing photos, signatures and certificates for upload portals. These tasks often involve private files, precise limits and deadlines. The strongest reason to choose Shoshin is the combination of local processing, a visible original and application-specific checks.
+
+**Product benchmark** — The user named iLovePDF as the reference for tool discovery. Shoshin groups common jobs with plain labels, filters and search. Users can also open a file before choosing a job. The competitive test is whether a first-time user can finish a real task accurately and confidently. Tool count alone is a poor indicator.
+
+## A file's journey
+
+| Stage | Implementation and rationale | Boundary |
+| --- | --- | --- |
+| Arrival | [index.html](index.html) supplies semantic markup, [workspace.css](workspace.css) uses Grid and Flexbox, and [app.js](app.js) wires native controls. Static assets work without a build server. The welcome cat and paper plane disappear when a document opens. | The 17 guide directories are separate HTML entry points. Keep guide text, icons, deep links and the app synchronized. |
+| Discovery | A catalogue renders 18 buttons. Category and word matching run locally. The slash shortcut focuses search. The tool query parameter supports direct links without putting filenames in URLs. | Search is literal with a few synonyms. No remote search or account is necessary. |
+| Choose or drop | The browser File API provides references to the selection. Type and extension checks prevent obvious mismatches. Compatible tools reuse the originals. File name, size and last-modified time screen repeat additions. | These checks cannot prove validity or uniqueness. Parsing still needs error handling. Switching tools discards that tool's working edits after confirmation when tracked changes exist. |
+| Inspect | [preview.js](preview.js) opens one selected PDF with PDF.js 3.11.174, renders one page into Canvas, limits the viewport to 1600 × 2400 and supports zoom, page changes and batch selection. It cancels previous draws and ignores late results. An image uses a temporary object URL. | Zoom enlarges the raster preview. The original preview is not a prediction of the exported result. Password-protected files need a known password. Dedicated editors render their own surfaces. |
+| Configure | Plain JavaScript builds controls and an explanation of the output. The user can check the page while changing the settings. Browser memory holds originals and edits. | Reloading loses the session. Opening the downloaded copy is currently necessary to chain edits. |
+| Run and save | PDF and image routines run in the tab. A busy state blocks conflicting changes during export. Blob URLs and download links hand copies to the browser. OCR and comparison put text in the interface. | A download request does not prove a successful disk write. Large files can exhaust memory. Many processing loops still use the main thread. |
+| Return offline | [sw.js](sw.js) caches the workspace and versioned libraries. App assets use network-first lookup. Vendor assets use cache-first. Self-hosting keeps dependencies under site control. | A successful first load and available cache space are required. OCR language assets need to be fetched first. A service worker is not document storage. |
+
+## How each tool works
+
+PDF.js reads page appearance, text and annotations. The Cantoo fork of pdf-lib 2.11.1 creates and modifies PDF files. This split lets the app retain native PDF content when possible and use pixels where visual changes require them. [imaging.js](imaging.js) contains reusable image and ZIP routines. See the [vendor inventory](vendor/README.md) for package sources and licenses.
+
+| Tool | Approach and reason | What users need to know |
+| --- | --- | --- |
+| Merge PDFs | Copy included pages with pdf-lib in the selected file order. Avoids re-encoding every page. | Check bookmarks, forms and signatures. Whole-document features can change. |
+| Split PDF | Parse a page set and copy the selected pages into one PDF in source order. | Produces one subset. Use Organize for a different order. |
+| Remove pages | Compute the complement of the selected page set and copy the remaining pages. | Check the surviving page count before submission. |
+| Organize pages | Parse the requested order, append omitted pages and apply rotations using original page numbers. | A thumbnail reorder interface would make this easier to verify. |
+| Compress PDF | With a target, try a structural save first. If needed, render at successively lower scales and JPEG qualities. Without a target use the selected image quality and avoid a larger download. | Rasterization loses selectable text, links and fields. Lower quality can make fine print unreadable. KB uses 1,000 bytes. |
+| Unlock PDF | Use the supplied password in pdf-lib and copy pages to a new document. | Store the resulting unprotected copy carefully. Original signatures and interactive features may be lost. |
+| Fill PDF form | PDF.js maps widget annotations to positioned HTML inputs. pdf-lib writes answers and extra notes. Users can add text to a flat form. | Unsupported widgets, calculated totals, rotated pages, non-Latin text and existing digital signatures need careful checking. |
+| Edit PDF text | Select an extracted text span, cover its bounds and draw replacement text on a rendered page. Other pages are copied. | A visual replacement can differ in font and background. Edited pages lose interactive and searchable content. OCR does not make a scan editable here. |
+| Add a signature | Map a click to page coordinates. Embed typed text or a cleaned image of dark ink. A canvas handles names outside the built-in font. | A visible mark on the chosen page has no certificate or identity verification. |
+| Redact a PDF | Draw black rectangles on rendered pages and build a fresh image-only PDF to avoid copying underlying text. | Independently verify exported pixels, page geometry and absent source objects before relying on it for sensitive releases. |
+| PDF pages to images | PDF.js renders pages to PNG for easy reuse. | The browser may block multiple downloads. Package batches in one ZIP next. |
+| Images to PDF | Embed PNGs or decode and draw other photos with camera orientation applied, then create a page per image. | Check order, image quality and output size. |
+| Scan to PDF | Find paper corners on a contrasting background, allow manual correction, straighten, even out shadows and place on A4 pages. | Weak edges can fool detection. The result is an image PDF. |
+| Resize passport photo | Crop or add borders in Canvas, optionally clean ink or add a name strip, then tune JPEG size. JPEG comment blocks can fill a minimum byte count. | Padding adds bytes without adding detail. Show this explicitly and verify portal acceptance. |
+| HEIC to JPG | Prefer native image decoding. Load heic-to 1.6.7 only when needed, then encode a JPEG. | Decoding may be expensive on mobile. Do not promise preserved metadata. |
+| Extract PDF text | Render pages and use Tesseract.js 5.1.1 in a worker with English, Hindi or both. Local recognition avoids sending scans away. | Output is plain text. Users should check names, dates and numbers against the image. |
+| Compare documents | Compare PDF.js text strings. Empty extraction is reported separately to avoid a false match between scans. | Equal text does not imply equal layout or images. Whitespace and extraction order can cause differences. |
+| Form Pack | [forms.js](forms.js) describes official sources, dates, required files, dimensions and size bands. Name-based guesses can be corrected. Validate, resize or compress, then write a named ZIP without recompressing JPGs and PDFs. | Presets include SSC, UPSC, NEET, JEE, IBPS, PAN and passport tasks. Some checks remain manual. A passing check cannot guarantee portal approval. |
+
+## Release plan
+
+Priorities below are recommendations. They separate launch gates from growth work. The redesign addresses initial selection and tool discovery. It does not establish production readiness.
+
+### P0 — Before recommending Shoshin for important documents
+
+| Owner | Work | Exit check |
+| --- | --- | --- |
+| PDF engineering and QA | Establish a fixture library for rotated and cropped pages, multilingual names, scans, transparency, forms, locked, malformed and large documents. Include actual marked redaction cases and signature placement. | Open every output with an independent reader. Assert content, page count, coordinates and visual differences. Verify covered data cannot be extracted. Block unsupported edits with actionable messages. |
+| Frontend and performance | Limit decoded pixels and simultaneous pages across all editors. Release PDF workers and object URLs on replacement. Move CPU-heavy work to workers where practical. Add cancel, stage progress, retry and memory-limit messages. | On a representative low-memory Android device and iPhone, complete or safely decline a large job. Switching, cancellation and repeated runs leave no stale preview or wrong-file export. |
+| Product design and accessibility | Review the result before saving for irreversible transformations. Provide undo for redaction and edits, keyboard alternatives to pointer placement, a text alternative to canvas and accessible progress. | Complete open, change, review and save using touch, keyboard and a screen reader. Check zoom and long filenames in Safari, Chrome, Firefox and Edge. |
+| Security and privacy | Review dependency versions, notices and distribution obligations. Establish update ownership. Restrict resource origins and test document parsing with untrusted inputs. Document exactly what is cached, transmitted and logged. | Inspect network traffic across all workflows, including failures. No file content, filenames, passwords or extracted text in requests or telemetry. Test offline updates and cache cleanup. |
+| Release engineering | README describes Vercel while the repository also has a GitHub Pages workflow. Confirm the production host, root paths, canonical URLs and rollback procedure. Run checks in CI before production deployment. | A clean checkout passes automated tests with fixed dependency versions and local licensed fixtures. Staging deep links, service worker upgrades, offline use and rollback pass. |
+| Form content owner | Recheck each notice and date before the next application cycle. Mark inferred defaults and manual checks visibly. | Every active rule links to its source and has a review owner, expiry policy and boundary tests. Retire outdated presets. |
+
+### P1 — Make repeat work faster
+
+1. Add a thumbnail strip with drag, keyboard reordering, removal and page ranges. Start with merge, split and organize.
+2. Keep the output in memory for “Use this result” and provide an explicit download-again action. Make original and result distinguishable. Offer a ZIP for multi-page images.
+3. Use native text extraction before OCR when appropriate. Show meaningful differences in Compare. Add Hindi interface copy and test mixed-script rendering.
+4. Split the large app controller into a tool registry, session state, renderer adapters and export jobs. Keep the current static delivery while these boundaries are established.
+5. Align the guide pages with the workspace. Add practical examples, size limits, troubleshooting, privacy, accessibility and support pages.
+
+### P2 — Validate expansion
+
+Run observed usability sessions with students and office users. Ask them to combine two PDFs, prepare a form photo and reduce a scan to a target. Record completion, time to first preview, failed exports and recovery without collecting document contents. Establish a baseline before setting conversion targets. Use opt-in diagnostics with coarse error codes only.
+
+Consider a backend only for a validated service such as cross-device storage or shared review. Specify retention, access control, deletion, cost and consent before changing the local-processing promise. No account system or framework migration is required for the current workspace.
+
+## Verification and remaining uncertainty
+
+[tests/smoke.py](tests/smoke.py) drives Chromium through Playwright. It creates fixtures, checks downloads with PyMuPDF and Pillow, and exercises offline use. It currently fetches an external HEIC test fixture. See [README](README.md) for setup. Browser emulation and a homepage performance audit are useful regression checks. They do not establish real-device memory limits, document fidelity across arbitrary files, privacy compliance or end-to-end accessibility.

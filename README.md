@@ -2,6 +2,10 @@
 
 Free, responsive PDF and image tools hosted as a static site on Vercel. The app has no accounts, database, or file upload service. Processing happens in the visitor's browser.
 
+See the [product and engineering brief](PROJECT-BRIEF.md) for the technology behind each tool, current limitations and release priorities.
+
+Open a PDF or image to preview it before choosing a tool. Use the file selector for batches, or search and filter the directory. Compatible tools reuse the original files. Save a copy before switching if you want to keep edits.
+
 ## Tools
 
 **Form Pack** checks every file for an exam or ID form, fixes what it can and downloads one named ZIP. **Scan to PDF** turns phone photos into straight, clean A4 pages. The photo tool has presets for SSC, UPSC, NEET, JEE, IBPS, PAN and passport files.

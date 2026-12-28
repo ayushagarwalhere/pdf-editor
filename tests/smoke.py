@@ -357,9 +357,25 @@ def main():
         page.wait_for_selector(".tool", state="attached")
         page.set_input_files("#file", FX / "text.pdf")
         assert "choose a tool" in page.inner_text("#fileline")
+        page.wait_for_selector("#paper canvas")
+        assert page.inner_text("#position") == "1 / 3"
+        page.click("#next")
+        page.wait_for_selector('#paper canvas[aria-label="Original PDF page 2"]')
+        page.click("#zoom")
+        assert page.inner_text("#zoom") == "Fit width"
+        page.select_option("#switch", "Split PDF")
+        page.wait_for_selector("#paper canvas")
+        assert page.inner_text("#dropTitle") == "text.pdf"
+        page.fill("#search", "compress")
+        assert page.locator(".tool:visible").count() == 1
         page.eval_on_selector(".tool[data-name='Compress PDF']", "e => e.click()")
         assert page.inner_text("#fileline").startswith("text.pdf")
         assert page.locator(".process").count() == 1
+        page.click("#reset")
+        assert page.locator("#reader").is_hidden()
+        assert not page.locator("#paper canvas").count()
+        page.set_input_files("#file", FX / "photo.webp")
+        page.wait_for_selector("#paper img")
         page.goto(url + "?tool=ocr")
         page.wait_for_selector(".process", state="attached")
         assert page.locator("#textout").count() == 1
@@ -377,7 +393,7 @@ def main():
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(url)
         page.evaluate("navigator.serviceWorker.ready")
-        page.wait_for_function("caches.open('shoshin-v2').then(c => c.match('/vendor/heic-to-1.6.7/heic-to.js')).then(Boolean)")
+        page.wait_for_function("caches.open('shoshin-v3').then(c => c.match('/vendor/heic-to-1.6.7/heic-to.js')).then(Boolean)")
         context.set_offline(True)
         server.shutdown()
         server.server_close()
