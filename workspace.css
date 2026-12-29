@@ -167,3 +167,12 @@ body:not(.has-file) .mobilePrivacy{display:block;font-size:13px;color:#27675d;ma
 }
 @media(max-width:395px){.cat{width:36vw;right:-12px}h1{font-size:32px}.bar nav{gap:10px}.bar{gap:6px}.tool{padding:15px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;transform:none!important}.signature-marker,.signature-text-marker{transform:translate(-50%,-50%)!important}}
+
+.pdf-text-choice.has-replacement,.pdf-text-choice.has-replacement:hover,.pdf-text-choice.has-replacement.is-selected{background:#fff;color:#222;padding:0;text-align:left;font-family:Arial,sans-serif;line-height:1;display:flex;align-items:center;border-color:#4353db}
+
+#documentHistory{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:20px 0;padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:white}
+#documentHistory button,.apply-document{padding:10px 14px;border:1px solid var(--line);border-radius:8px;font-weight:600;background:#f3f5ff;min-height:44px}
+#revisionLabel{flex:1;min-width:160px;font-size:14px;color:var(--muted)}
+.apply-document{width:100%;color:var(--blue)}
+@media(max-width:600px){#documentHistory{gap:8px;padding:10px}#revisionLabel{order:3;width:100%}#downloadCurrent{margin-left:auto}}
+

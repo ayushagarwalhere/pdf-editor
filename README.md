@@ -4,7 +4,9 @@ Free, responsive PDF and image tools hosted as a static site on Vercel. The app 
 
 See the [product and engineering brief](PROJECT-BRIEF.md) for the technology behind each tool, current limitations and release priorities.
 
-Open a PDF or image to preview it before choosing a tool. Use the file selector for batches, or search and filter the directory. Compatible tools reuse the original files. Save a copy before switching if you want to keep edits.
+Open a PDF or image to preview it before choosing a tool. Use the file selector for batches, or search and filter the directory. Use **Apply to document** to keep a tool's output in the workspace, then choose the next tool. **Undo** and **Redo** restore applied versions; **Download current** saves the current version. Tool download buttons export directly. Unapplied settings are cleared when switching tools, after confirmation.
+
+Text replacements appear immediately on the PDF preview and have their own Undo/Redo history. The workspace retains up to 20 document versions and 80 text edit steps in memory; Start over or closing the tab clears them. Undoing a redaction restores sensitive original content inside the tab, so clear the workspace when finished.
 
 ## Tools
 
@@ -24,9 +26,10 @@ Upload limits live in `forms.js`, read from the official notices linked there. W
 
 ## Tests
 
-`pip install playwright pymupdf pillow && playwright install chromium`, then `python tests/smoke.py`. It runs the tools in a real browser and checks the downloaded files.
+`pip install -r tests/requirements.txt && playwright install chromium`, then `python tests/smoke.py`. It runs all 18 tools in a real browser and checks the downloaded files, text extraction and scanned OCR, live text replacements, applied document history, undo/redo, mobile overflow, and offline processing. Set `CHROMIUM_PATH` to use an existing Chrome installation. Test cases use separate browser contexts to release workers and image buffers between operations.
 
 ## Hosting and SEO
 
 The GitHub repository is connected to Vercel and pushes to `main` deploy to production. The live canonical host is `https://shoshinpdfeditor.vercel.app/`. Static tool landing pages, `robots.txt`, `sitemap.xml`, canonical URLs, social metadata, semantic headings, internal links, and a custom favicon are included. Submit the sitemap in Google Search Console and Bing Webmaster Tools after verifying site ownership. Rankings depend on many factors and cannot be promised.
+
 

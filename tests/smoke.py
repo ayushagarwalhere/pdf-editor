@@ -18,6 +18,10 @@ def make_files():
     for i in range(3):
         doc.new_page(width=595, height=842).insert_text((72, 100), f"Page {i + 1}", fontsize=24)
     doc.save(FX / "text.pdf")
+    scanned = pymupdf.open()
+    scanned_page = scanned.new_page(width=595, height=842)
+    scanned_page.insert_image(scanned_page.rect, stream=doc[0].get_pixmap(matrix=pymupdf.Matrix(2, 2)).tobytes("png"))
+    scanned.save(FX / "scanned-text.pdf")
     single = pymupdf.open()
     single.new_page().insert_text((72, 100), "Single")
     single.save(FX / "form1.pdf")
@@ -63,10 +67,19 @@ def main():
         page = browser.new_context(service_workers="block").new_page()
         page.route("**/ambient.js*", lambda r: r.abort())  # decoration only, and slow without a GPU
         errors = []
+        offline = False
         page.on("pageerror", lambda e: errors.append(str(e)))
 
         def run(tool, files, fields=None, wait=None):
             """Returns the downloads (as bytes) and the status line."""
+            nonlocal page
+            print("Checking", tool, files, ascii(fields or {}), flush=True)
+            # Release workers and decoded image buffers between independent cases.
+            if not offline:
+                page.context.close()
+                page = browser.new_context(service_workers="block").new_page()
+                page.route("**/ambient.js*", lambda r: r.abort())
+                page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(url + "?tool=" + tool)
             page.wait_for_selector(".process", state="attached")
             page.set_input_files("#file", [FX / f.replace("|", " ") for f in files.split()])
@@ -348,9 +361,57 @@ def main():
         page.wait_for_selector(".pdf-text-choice", state="attached")
         page.eval_on_selector(".pdf-text-choice", "e => e.click()")
         page.fill("#textReplacement", "Changed")
+        assert page.locator(".has-replacement").first.inner_text() == "Changed"
+        page.click("#undoDocument")
+        assert page.input_value("#textReplacement") == "Page 1"
+        page.click("#redoDocument")
+        assert page.input_value("#textReplacement") == "Changed"
         with page.expect_download() as download:
             page.eval_on_selector(".process", "e => e.click()")
-        assert len(pymupdf.open("pdf", pathlib.Path(download.value.path()).read_bytes())) == 3
+        edited = pymupdf.open("pdf", pathlib.Path(download.value.path()).read_bytes())
+        assert len(edited) == 3
+        assert edited[1].get_text().strip() == "Page 2"
+        assert edited[2].get_text().strip() == "Page 3"
+        assert "Page 1" not in edited[0].get_text()
+        assert edited[0].get_images(), "Edited page was not rendered"
+        edited.save(FX / "edited.pdf")
+        run("ocr", "edited.pdf")
+        assert "Changed" in page.input_value("#textout"), page.input_value("#textout")
+        run("ocr", "scanned-text.pdf")
+        assert "Page 1" in page.input_value("#textout"), page.input_value("#textout")
+        with page.expect_download() as text_download:
+            page.click("#saveText")
+        assert "Page 1" in pathlib.Path(text_download.value.path()).read_text(encoding="utf-8")
+
+        # Apply changes, continue with a second tool, and undo/redo document versions.
+        page.goto(url + "?tool=split")
+        page.set_input_files("#file", FX / "text.pdf")
+        page.fill("#range", "1-2")
+        page.click("#applyDocument")
+        page.wait_for_selector("#revisionLabel:has-text('Split PDF applied')")
+        with page.expect_download() as current_download:
+            page.click("#downloadCurrent")
+        assert len(pymupdf.open("pdf", pathlib.Path(current_download.value.path()).read_bytes())) == 2
+        page.select_option("#switch", "Add a signature")
+        page.wait_for_selector("#signCanvas")
+        page.fill("#signature", "Workspace signature")
+        page.click("#applyDocument")
+        page.wait_for_selector("#revisionLabel:has-text('Add a signature applied')")
+        with page.expect_download() as signed_download:
+            page.click("#downloadCurrent")
+        signed = pymupdf.open("pdf", pathlib.Path(signed_download.value.path()).read_bytes())
+        assert len(signed) == 2 and "Workspace signature" in signed[0].get_text()
+        page.click("#undoDocument")
+        page.wait_for_selector("#revisionLabel:has-text('Split PDF applied')")
+        page.click("#undoDocument")
+        with page.expect_download() as original_download:
+            page.click("#downloadCurrent")
+        assert len(pymupdf.open("pdf", pathlib.Path(original_download.value.path()).read_bytes())) == 3
+        page.click("#redoDocument")
+        page.wait_for_selector("#revisionLabel:has-text('Split PDF applied')")
+        page.set_viewport_size({"width": 390, "height": 844})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "Workspace overflows on a phone"
+        page.set_viewport_size({"width": 1280, "height": 720})
 
         # A file chosen before the tool is carried into the tool.
         page.goto(url)
@@ -393,8 +454,9 @@ def main():
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(url)
         page.evaluate("navigator.serviceWorker.ready")
-        page.wait_for_function("caches.open('shoshin-v3').then(c => c.match('/vendor/heic-to-1.6.7/heic-to.js')).then(Boolean)")
+        page.wait_for_function("caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('shoshin-')).map(k => caches.open(k).then(c => c.match('/vendor/heic-to-1.6.7/heic-to.js'))))).then(hits => hits.some(Boolean))")
         context.set_offline(True)
+        offline = True
         server.shutdown()
         server.server_close()
         assert len(pdf(run("merge", "text.pdf scan.pdf"))) == 6
@@ -409,3 +471,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

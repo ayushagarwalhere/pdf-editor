@@ -34,6 +34,10 @@
   </div>
   <p class="mobilePrivacy">Files stay on your device</p>
   <div id="fileline" role="status"></div>
+  <div id="documentHistory" hidden role="group" aria-label="Document history">
+   <button id="undoDocument" type="button" disabled>Undo</button><button id="redoDocument" type="button" disabled>Redo</button>
+   <span id="revisionLabel" aria-live="polite">Original document</span><button id="downloadCurrent" type="button">Download current</button>
+  </div>
   <div id="signatureWorkspace">
    <div class="side">
     <div id="switchLabel" hidden><label for="switch">Tool</label><select id="switch"></select><a href="#controls" class="jump">Settings ↓</a></div>
@@ -69,3 +73,4 @@
 <dialog id="info"><form method="dialog"><button aria-label="Close">×</button></form><h2></h2><p></p></dialog>
 <script src="/vendor/cantoo-pdf-lib-2.11.1/pdf-lib.min.js" defer></script><script src="/vendor/pdfjs-3.11.174/pdf.min.js" defer></script><script src="forms.js?v=20261219-offline-v1" defer></script><script src="imaging.js?v=20261219-offline-v1" defer></script><script src="/preview.js" defer></script><script src="/app.js" defer></script>
 </body></html>
+
