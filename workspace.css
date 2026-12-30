@@ -176,3 +176,6 @@ body:not(.has-file) .mobilePrivacy{display:block;font-size:13px;color:#27675d;ma
 .apply-document{width:100%;color:var(--blue)}
 @media(max-width:600px){#documentHistory{gap:8px;padding:10px}#revisionLabel{order:3;width:100%}#downloadCurrent{margin-left:auto}}
 
+.native-text-preview .pdf-text-choice.has-replacement{color:transparent;background:transparent;border-color:#4353db;overflow:visible}
+#textReplacement{min-height:90px;resize:vertical}
+
