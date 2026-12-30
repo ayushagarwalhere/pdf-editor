@@ -36,7 +36,7 @@ function createReader(isPdf, openImage) {
       const canvas = document.createElement('canvas');
       canvas.width = viewport.width;
       canvas.height = viewport.height;
-      canvas.setAttribute('aria-label', 'Original PDF page ' + number);
+      canvas.setAttribute('aria-label', 'PDF page ' + number);
       render = page.render({viewport, canvasContext:canvas.getContext('2d')});
       await render.promise;
       if (turn !== token) return;

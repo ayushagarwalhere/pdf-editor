@@ -13,15 +13,15 @@
 <body>
 <header><div class="wrap bar">
   <a class="brand" href="#workspace"><img src="/assets/mark.svg" width="36" height="36" alt="">Shoshin</a>
-  <nav><a href="#tools">All tools</a><button id="packShortcut">Form Pack</button><button id="help">How it works</button></nav>
-  <button class="private" id="privacy"><svg viewBox="0 0 24 24"><path d="M12 2 3.5 5v6Q4 18 12 22q8-4 8.5-11V5Z M8 11l3 3 5-5"/></svg>Files stay on your device</button>
+  <nav><a href="#tools">All tools</a><button id="packShortcut" type="button">Form Pack</button><button id="help" type="button">How it works</button></nav>
+  <button class="private" id="privacy" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3.5 5v6Q4 18 12 22q8-4 8.5-11V5Z M8 11l3 3 5-5"/></svg>Files stay on your device</button>
 </div></header>
 <main>
 <section id="workspace" aria-labelledby="selectedTool">
  <div class="wrap">
-  <div class="heading"><h1 id="selectedTool">Your PDF workspace</h1><button id="reset" hidden>Start over</button></div>
+  <div class="heading"><h1 id="selectedTool">Your PDF workspace</h1><button id="reset" type="button" hidden>Start over</button></div>
   <p id="intro">Edit, organize and convert PDFs and images for free, right in your browser.</p>
-  <div id="drop">
+  <div id="drop" role="button" tabindex="0" aria-label="Choose PDF or image files">
    <svg class="plane" viewBox="0 0 200 140" aria-hidden="true">
     <path d="M2 110Q47 74 73 100C97 128 38 131 65 94Q80 73 120 66" stroke="#989cef" stroke-dasharray="5 6"/>
     <path d="M116 52 193 14 155 85 143 64 129 81 131 58Z" fill="#e0e3ff"/>
@@ -46,7 +46,7 @@
    </div>
    <section id="reader" aria-label="Original file preview" hidden>
     <div class="toolbar">
-      <strong>Original</strong><select id="sourceFile" aria-label="Preview file"></select>
+      <strong id="previewTitle">Original</strong><select id="sourceFile" aria-label="Preview file"></select>
       <div id="pages"><button id="prev" aria-label="Previous page">‹</button><span id="position" aria-live="polite"></span><button id="next" aria-label="Next page">›</button></div>
       <button id="zoom">Zoom in</button>
     </div>

@@ -261,6 +261,8 @@ def main():
         for name in ("locked", "aes128", "rc4"):
             out = pdf(run("unlock", name + ".pdf", {"pdfPassword": "TEST1990"}))
             assert not out.needs_pass and [p.get_text().strip() for p in out] == ["Page 1", "Page 2", "Page 3"], name
+            page.wait_for_selector("#reader:not([hidden]) #paper canvas")
+            assert page.inner_text("#previewTitle") == "Unlocked copy"
             result = run("unlock", name + ".pdf", {"pdfPassword": "test1990"})
             assert not result[0] and "did not open" in result[1], (name, result[1])
             result = run("unlock", name + ".pdf")
