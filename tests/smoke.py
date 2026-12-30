@@ -373,7 +373,10 @@ def main():
         assert edited[1].get_text().strip() == "Page 2"
         assert edited[2].get_text().strip() == "Page 3"
         assert "Page 1" not in edited[0].get_text()
-        assert edited[0].get_images(), "Edited page was not rendered"
+        assert edited[0].get_text().strip() == "Changed", "Replacement is not selectable"
+        original_pdf = pymupdf.open(FX / "text.pdf")
+        assert [f[3:6] for f in edited[0].get_fonts()] == [f[3:6] for f in original_pdf[0].get_fonts()]
+        assert len(edited[0].get_images()) == len(original_pdf[0].get_images()), "Text edit rasterized the page"
         edited.save(FX / "edited.pdf")
         run("ocr", "edited.pdf")
         assert "Changed" in page.input_value("#textout"), page.input_value("#textout")
@@ -387,15 +390,14 @@ def main():
         page.goto(url + "?tool=split")
         page.set_input_files("#file", FX / "text.pdf")
         page.fill("#range", "1-2")
-        page.click("#applyDocument")
+        page.select_option("#switch", "Add a signature")
         page.wait_for_selector("#revisionLabel:has-text('Split PDF applied')")
         with page.expect_download() as current_download:
             page.click("#downloadCurrent")
         assert len(pymupdf.open("pdf", pathlib.Path(current_download.value.path()).read_bytes())) == 2
-        page.select_option("#switch", "Add a signature")
         page.wait_for_selector("#signCanvas")
         page.fill("#signature", "Workspace signature")
-        page.click("#applyDocument")
+        page.select_option("#switch", "Extract PDF text")
         page.wait_for_selector("#revisionLabel:has-text('Add a signature applied')")
         with page.expect_download() as signed_download:
             page.click("#downloadCurrent")

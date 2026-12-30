@@ -4,7 +4,9 @@ Free, responsive PDF and image tools hosted as a static site on Vercel. The app 
 
 See the [product and engineering brief](PROJECT-BRIEF.md) for the technology behind each tool, current limitations and release priorities.
 
-Open a PDF or image to preview it before choosing a tool. Use the file selector for batches, or search and filter the directory. Use **Apply to document** to keep a tool's output in the workspace, then choose the next tool. **Undo** and **Redo** restore applied versions; **Download current** saves the current version. Tool download buttons export directly. Unapplied settings are cleared when switching tools, after confirmation.
+Open a PDF or image to preview it before choosing a tool. Use the file selector for batches, or search and filter the directory. Pending document edits save automatically when switching to a compatible tool. If saving fails, the current editor and draft stay open with an explanation. **Apply to document** saves immediately; **Undo** and **Redo** restore document versions; **Download current** saves the current version. Selecting an incompatible tool or starting over still requires confirmation to clear the selection.
+
+PDF text replacement rewrites supported text operands inside existing content streams. It retains the original font resources, text size and color, surrounding graphics, links and form fields, and keeps text selectable. Standard WinAnsi fonts and embedded fonts with supported ToUnicode/Identity-H mappings are supported. Replacements cannot introduce glyphs absent from the original font. Split text runs, reusable Form XObjects, inline images, accessibility text overrides, vertical fonts and unsupported encodings fail explicitly without flattening or substituting a font. Longer replacements do not reflow surrounding content.
 
 Text replacements appear immediately on the PDF preview and have their own Undo/Redo history. The workspace retains up to 20 document versions and 80 text edit steps in memory; Start over or closing the tab clears them. Undoing a redaction restores sensitive original content inside the tab, so clear the workspace when finished.
 
@@ -27,6 +29,8 @@ Upload limits live in `forms.js`, read from the official notices linked there. W
 ## Tests
 
 `pip install -r tests/requirements.txt && playwright install chromium`, then `python tests/smoke.py`. It runs all 18 tools in a real browser and checks the downloaded files, text extraction and scanned OCR, live text replacements, applied document history, undo/redo, mobile overflow, and offline processing. Set `CHROMIUM_PATH` to use an existing Chrome installation. Test cases use separate browser contexts to release workers and image buffers between operations.
+
+Run `python tests/text-switch.py` to verify automatic tool switching, unsupported-glyph draft retention and undo/redo. Run `python tests/native-text.py` to verify standard and embedded-font replacement with an independent PDF reader, including graphics, links and form fields. The latter uses Arial on Windows or DejaVu Sans on Linux; set `PDF_TEST_FONT` for another TrueType fixture.
 
 ## Hosting and SEO
 

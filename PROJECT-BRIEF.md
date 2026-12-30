@@ -1,4 +1,4 @@
-﻿# Shoshin | Product and engineering brief
+# Shoshin | Product and engineering brief
 
 **Decision** — Keep the free, browser-based workspace. Make opening, checking and saving a document reliable on an ordinary phone before expanding the catalogue. A user should be able to tell which file is open, what will change and how to recover if the result is wrong.
 
@@ -31,7 +31,7 @@ PDF.js reads page appearance, text and annotations. The Cantoo fork of pdf-lib 2
 | Compress PDF | With a target, try a structural save first. If needed, render at successively lower scales and JPEG qualities. Without a target use the selected image quality and avoid a larger download. | Rasterization loses selectable text, links and fields. Lower quality can make fine print unreadable. KB uses 1,000 bytes. |
 | Unlock PDF | Use the supplied password in pdf-lib and copy pages to a new document. | Store the resulting unprotected copy carefully. Original signatures and interactive features may be lost. |
 | Fill PDF form | PDF.js maps widget annotations to positioned HTML inputs. pdf-lib writes answers and extra notes. Users can add text to a flat form. | Unsupported widgets, calculated totals, rotated pages, non-Latin text and existing digital signatures need careful checking. |
-| Edit PDF text | Select an extracted text span, cover its bounds and draw replacement text on a rendered page. Other pages are copied. | A visual replacement can differ in font and background. Edited pages lose interactive and searchable content. OCR does not make a scan editable here. |
+| Edit PDF text | Rewrite supported text operands within original PDF content streams. Preserve the original font resources, selectable text, graphics, links and form fields. | Requires a supported font encoding and glyphs available in the original font. Complex or split runs fail explicitly. Text does not reflow. OCR does not make a scan editable here. |
 | Add a signature | Map a click to page coordinates. Embed typed text or a cleaned image of dark ink. A canvas handles names outside the built-in font. | A visible mark on the chosen page has no certificate or identity verification. |
 | Redact a PDF | Draw black rectangles on rendered pages and build a fresh image-only PDF to avoid copying underlying text. | Independently verify exported pixels, page geometry and absent source objects before relying on it for sensitive releases. |
 | PDF pages to images | PDF.js renders pages to PNG for easy reuse. | The browser may block multiple downloads. Package batches in one ZIP next. |
@@ -75,3 +75,4 @@ Consider a backend only for a validated service such as cross-device storage or 
 ## Verification and remaining uncertainty
 
 [tests/smoke.py](tests/smoke.py) drives Chromium through Playwright. It creates fixtures, checks downloads with PyMuPDF and Pillow, and exercises offline use. It currently fetches an external HEIC test fixture. See [README](README.md) for setup. Browser emulation and a homepage performance audit are useful regression checks. They do not establish real-device memory limits, document fidelity across arbitrary files, privacy compliance or end-to-end accessibility.
+
