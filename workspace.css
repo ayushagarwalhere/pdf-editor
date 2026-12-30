@@ -179,3 +179,9 @@ body:not(.has-file) .mobilePrivacy{display:block;font-size:13px;color:#27675d;ma
 .native-text-preview .pdf-text-choice.has-replacement{color:transparent;background:transparent;border-color:#4353db;overflow:visible}
 #textReplacement{min-height:90px;resize:vertical}
 
+.preview-continuation .pdf-text-choice{display:none}
+#selectParagraph,#flowPreviewPages button{padding:9px 12px;border:1px solid var(--line);border-radius:8px;min-height:44px}
+#flowPreviewPages{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:14px}#flowParagraph{width:auto;min-width:0}
+
+#controls #flowParagraph{width:auto;min-width:0;display:inline-block}
+
