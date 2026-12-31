@@ -51,6 +51,7 @@ window.ShoshinEditor = (() => {
       <input type="text" class="ew-r" placeholder="Replace with" aria-label="Replace with">
       <button type="button" data-find="one">Replace</button>
       <button type="button" data-find="all">Replace all</button>
+      <button type="button" data-find="boxes" hidden title="Types the remaining matches in a standard font, in text boxes at the same place">Replace the rest as text boxes</button>
       <label class="ew-case"><input type="checkbox"> Match case</label>
       <button type="button" data-find="close" aria-label="Close find">${I.close}</button>`);
     const fix = el('span', {className: 'ew-fix', hidden: true}), statusLine = el('div', {className: 'ew-status'});
@@ -172,12 +173,13 @@ window.ShoshinEditor = (() => {
       rendering = false;
       if (slots.some(s => s.visible && s.dirty)) slots.filter(s => s.visible && s.dirty).forEach(queue);
     }
-    function schedulePreview() {
+    // note: a result message (e.g. the Replace all summary) that the preview status must keep, not overwrite.
+    function schedulePreview(note) {
       clearTimeout(previewTimer); const token = ++previewToken, f = file;
       if (!f) return;
       const has = [...edits.values()].some(m => m.size);
       scroller.classList.add('is-pending');
-      if (has) help('Updating PDF layout…');
+      if (note) help(note + ' Updating the preview…'); else if (has) help('Updating PDF layout…');
       previewTimer = setTimeout(async () => {
         const snapshot = structuredClone(edits);
         try {
@@ -186,10 +188,10 @@ window.ShoshinEditor = (() => {
           if (token !== previewToken || f !== file) { if (doc !== orig) doc.destroy(); return }
           await setDisplay(doc, source);
           scroller.classList.remove('is-pending'); fix.hidden = true;
-          help(has ? 'Live PDF preview. Original fonts and sizes preserved. This is the exported result.' + (notes.length ? ' ' + notes.join(' ') + '.' : '') : 'No changes · showing the original document.');
+          help((note ? note + ' ' : '') + (has ? 'Live PDF preview. Original fonts and sizes preserved. This is the exported result.' + (notes.length ? ' ' + notes.join(' ') + '.' : '') : 'No changes · showing the original document.'));
         } catch (error) {
           if (token !== previewToken) return;
-          help('Preview unchanged: ' + error.message + (/kept/.test(error.message) ? '' : ' Your draft is kept.')); offerFix(error);
+          help((note ? note + ' ' : '') + 'Preview unchanged: ' + error.message + (/kept/.test(error.message) ? '' : ' Your draft is kept.')); offerFix(error);
         }
       }, 350);
     }
@@ -203,7 +205,7 @@ window.ShoshinEditor = (() => {
       const replacements = [...map.values()].filter(e => !e.kind);
       if (replacements.length > 1) replacements.forEach(e => { e.paragraphFlow = false });
     }
-    function commit() { generation++; host.changed(); refresh(); schedulePreview(); updateProps() }
+    function commit(note) { generation++; host.changed(); refresh(); schedulePreview(note); updateProps() }
     function toView(p, x, y) { const [vx, vy] = p.vp.convertToViewportPoint(x, y); return [vx / p.vp.width, vy / p.vp.height] }
     function toPdf(p, fx, fy) { return p.vp.convertToPdfPoint(fx * p.vp.width, fy * p.vp.height) }
     const ctx2d = document.createElement('canvas').getContext('2d');
@@ -400,6 +402,11 @@ window.ShoshinEditor = (() => {
       else { coverItem(p, it); host.select(null); commit(); help(COVERED) }
     }
     async function convertToBox(p, it, text) {
+      const removable = await boxify(p, it, text); commit();
+      help(removable ? 'Replaced with a text box in a standard font. It stays selectable; check the preview.' : 'Your text is now a standard-font text box. ' + COVERED);
+    }
+    // Removes (or covers) the original block and types the text there in a matching standard font. Does not commit.
+    async function boxify(p, it, text) {
       const removable = await engineRemoves(p, it);
       const edit = editOf(p.n, it.index), value = text ?? edit?.replacement ?? it.item.str;
       const family = /serif/i.test(it.family) && !/sans/i.test(it.family) ? 'Times' : /mono/i.test(it.family) ? 'Courier' : 'Helvetica';
@@ -411,8 +418,8 @@ window.ShoshinEditor = (() => {
       else coverItem(p, it);
       const key = newKey('n');
       setEdit(p.n, key, {kind: 'text', x, y, width, text: value, size, color: sampleColors(p, it).ink, font: family, bold, italic, align: 'left'});
-      host.select(null); current = {page: p.n, key}; fix.hidden = true; commit();
-      help(removable ? 'Replaced with a text box in a standard font. It stays selectable; check the preview.' : 'Your text is now a standard-font text box. ' + COVERED);
+      host.select(null); current = {page: p.n, key}; fix.hidden = true;
+      return removable;
     }
 
     /* ---------- new text boxes and white-out ---------- */
@@ -547,40 +554,59 @@ window.ShoshinEditor = (() => {
       findBar.querySelectorAll('button,input').forEach(c => { c.disabled = on });
       if (!on) search(true);
     }
-    async function replaceAll() {
+    let boxKeys = null; // blocks the last Replace all could not change in the original font
+    const boxesButton = findBar.querySelector('[data-find=boxes]');
+    function offerBoxes(keys) { boxKeys = keys?.size ? keys : null; boxesButton.hidden = !boxKeys }
+    async function replaceAll(asBoxes) {
       if (!hits.length || busy) return;
       setBusy(true);
-      try { await replaceAllNow() } finally { setBusy(false) }
+      try { await replaceAllNow(asBoxes) } finally { setBusy(false) }
     }
-    async function replaceAllNow() {
-      const byItem = new Map(); for (const h of hits) { const k = h.page + ':' + h.index; if (!byItem.has(k)) byItem.set(k, []); byItem.get(k).push(h) }
-      const before = structuredClone(edits), needle = q.value, total = hits.length, f = file;
-      const apply = list => { const p = pages[list[0].page - 1], it = p.items[list[0].index]; let text = currentText(p, it); for (const h of [...list].sort((a, b) => b.start - a.start)) text = replaceText(text, h); writeReplacement(p, it, text) };
+    const reasonOf = error => /does not contain|cannot encode/.test(error.message) ? 'the original font lacks some of these characters' : error.message.replace(/\.$/, '');
+    // asBoxes: only the blocks the previous run skipped; those the original font still refuses become standard-font text boxes.
+    async function replaceAllNow(asBoxes) {
+      const byItem = new Map(); for (const h of hits) { const k = h.page + ':' + h.index; if (asBoxes && !boxKeys?.has(k)) continue; if (!byItem.has(k)) byItem.set(k, []); byItem.get(k).push(h) }
+      offerBoxes(null);
+      const before = structuredClone(edits), needle = q.value, total = [...byItem.values()].reduce((n, list) => n + list.length, 0), f = file;
+      if (!total) { help('Nothing left to replace.'); return }
+      const target = list => { const p = pages[list[0].page - 1]; return [p, p.items[list[0].index]] };
+      const textFor = list => { const [p, it] = target(list); let text = currentText(p, it); for (const h of [...list].sort((a, b) => b.start - a.start)) text = replaceText(text, h); return text };
+      const apply = list => { const [p, it] = target(list); writeReplacement(p, it, textFor(list)) };
       help(`Replacing ${total} matches…`);
       for (const list of byItem.values()) apply(list);
-      let skipped = 0, reason = '';
-      const start = generation, changed = () => { if (generation === start && f === file) return false; restore(before); help('Replace all stopped because the document changed. Nothing was replaced.'); return true };
-      try { await ShoshinText.replace(f, edits); if (changed()) return } catch (first) {
+      let replaced = total, converted = 0; const skipped = new Map(), failed = new Set();
+      const start = generation, changed = () => { if (generation === start && f === file) return false; restore(before); current = null; help('Replace all stopped because the document changed. Nothing was replaced.'); return true };
+      try { await ShoshinText.replace(f, edits); if (changed()) return } catch {
         if (changed()) return;
         // Retry one block at a time so a missing glyph or a collision does not block every other match.
-        restore(before); reason = first.message;
-        for (const list of byItem.values()) {
+        restore(before); replaced = 0;
+        for (const [k, list] of byItem) {
           const keep = structuredClone(edits); apply(list);
-          try { await ShoshinText.replace(f, edits) } catch (error) { restore(keep); skipped += list.length; reason = error.message }
+          try { await ShoshinText.replace(f, edits); replaced += list.length } catch (error) {
+            restore(keep); const [p, it] = target(list);
+            if (asBoxes && !p.rotation) { await boxify(p, it, textFor(list)); converted += list.length }
+            else { const why = p.rotation ? 'the page is rotated' : reasonOf(error); skipped.set(why, (skipped.get(why) || 0) + list.length); failed.add(k) }
+          }
           if (changed()) return;
         }
+        current = null;
       }
-      commit(); search(false);
-      help(skipped ? `Replaced ${total - skipped} of ${total} matches for “${needle}”. ${skipped} skipped: ${reason}` : `Replaced ${total} match${total === 1 ? '' : 'es'} for “${needle}”.`);
+      const es = n => n === 1 ? '' : 'es', left = [...skipped.values()].reduce((a, b) => a + b, 0);
+      const summary = !converted && !left ? `Replaced ${total} match${es(total)} for “${needle}”.`
+        : `“${needle}”: replaced ${replaced} of ${total} in the original font` + (converted ? `, converted ${converted} to text boxes in a standard font` : '')
+          + [...skipped].map(([why, n]) => `, skipped ${n} because ${why}`).join('') + '.'
+          + (left && !asBoxes ? ' Choose “Replace the rest as text boxes” to finish them.' : '');
+      if (replaced || converted) commit(summary); else help(summary);
+      offerBoxes(asBoxes ? null : failed);
     }
     function restore(snapshot) { edits.clear(); for (const [k, v] of structuredClone(snapshot)) edits.set(k, v) }
     function openFind() { findBar.hidden = false; toolbar.querySelector('[data-act=find]').setAttribute('aria-expanded', 'true'); q.focus(); q.select(); search(true) }
-    function closeFind() { findBar.hidden = true; toolbar.querySelector('[data-act=find]').setAttribute('aria-expanded', 'false'); hits = []; hitAt = -1; hitCount.textContent = ''; refresh() }
-    q.oninput = () => search(false); matchCase.onchange = () => search(false);
+    function closeFind() { offerBoxes(null); findBar.hidden = true; toolbar.querySelector('[data-act=find]').setAttribute('aria-expanded', 'false'); hits = []; hitAt = -1; hitCount.textContent = ''; refresh() }
+    q.oninput = () => { offerBoxes(null); search(false) }; matchCase.onchange = () => { offerBoxes(null); search(false) }; r.oninput = () => offerBoxes(null);
     q.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); goHit(event.shiftKey ? -1 : 1) } };
     r.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); replaceOne() } };
     findBar.onkeydown = event => { if (event.key === 'Escape') { event.preventDefault(); closeFind(); toolbar.querySelector('[data-act=find]').focus() } };
-    findBar.onclick = event => { const b = event.target.closest('[data-find]'); if (b) ({prev: () => goHit(-1), next: () => goHit(1), one: replaceOne, all: replaceAll, close: closeFind})[b.dataset.find]() };
+    findBar.onclick = event => { const b = event.target.closest('[data-find]'); if (b) ({prev: () => goHit(-1), next: () => goHit(1), one: replaceOne, all: () => replaceAll(false), boxes: () => replaceAll(true), close: closeFind})[b.dataset.find]() };
 
     /* ---------- toolbar, properties and shortcuts ---------- */
     function setMode(next) {

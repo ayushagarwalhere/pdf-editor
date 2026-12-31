@@ -162,6 +162,30 @@ try:
         page.uncheck('#flowParagraph'); page.locator('.pdf-text-choice', has_text='Paid by').first.click(); page.keyboard.press('Escape')
         assert not page.is_checked('#flowParagraph')
 
+        # Replace all on a Chrome PDF whose Arial subset has no capital S: every block is refused in the original
+        # font, the summary must stay visible, and one click finishes the job as standard-font text boxes.
+        maker = context.new_page()
+        maker.set_content('<p style="font:16px Arial;margin:60px">Northwind Traders, order 4471</p><p style="font:16px Arial;margin:0 60px">Shipped from the Northwind depot.</p>')
+        (folder / 'north.pdf').write_bytes(maker.pdf(format='A4')); maker.close()
+        page.goto(f'http://127.0.0.1:{server.server_port}/?tool=edit-text')
+        page.set_input_files('#file', folder / 'north.pdf'); page.wait_for_selector('.ew-layer .pdf-text-choice')
+        page.keyboard.press('Control+f'); page.fill('.ew-q', 'Northwind'); page.fill('.ew-r', 'Southwind')
+        assert page.inner_text('.ew-hits') == '1 of 2'
+        page.click('[data-find=all]')
+        page.wait_for_selector('[data-find=boxes]:not([hidden])', timeout=60000)
+        status = page.inner_text('.sign-help')
+        assert 'replaced 0 of 2' in status and 'skipped 2 because the original font lacks' in status, status
+        page.wait_for_timeout(800); assert 'skipped 2' in page.inner_text('.sign-help')  # not overwritten by the preview
+        page.click('[data-find=boxes]')
+        page.wait_for_selector('.sign-help:has-text("converted 2 to text boxes")', timeout=60000); settle(page)
+        assert 'converted 2' in page.inner_text('.sign-help'), page.inner_text('.sign-help')
+        assert page.inner_text('.ew-hits') == 'No matches' and page.is_hidden('[data-find=boxes]')
+        north = export(page)[0]
+        assert len(north.search_for('Southwind')) == 2, north.get_text()
+        assert 'Traders, order 4471' in north.get_text() and 'depot' in north.get_text()
+        assert min(north.get_pixmap(clip=north.search_for('Southwind')[0]).samples) < 120  # new text is actually drawn
+        page.keyboard.press('Escape')
+
         # Word-style TrueType WinAnsi font without a Unicode map: the engine cannot touch it, so
         # "Use a text box" and Delete cover the exact block with white-out instead of failing.
         word = pymupdf.open(); wp = word.new_page()
