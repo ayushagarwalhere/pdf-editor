@@ -432,7 +432,7 @@ def main():
         page.click("#zoom")
         assert page.get_attribute("#zoom", "aria-pressed") == "true"
         page.select_option("#switch", "Split PDF")
-        page.wait_for_selector("#paper canvas")
+        page.wait_for_selector("#toolPages .pt-thumb canvas")
         assert page.inner_text("#dropTitle") == "text.pdf"
         page.fill("#search", "compress")
         assert page.locator(".tool:visible").count() == 1
