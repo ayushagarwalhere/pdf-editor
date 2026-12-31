@@ -48,7 +48,9 @@ window.ShoshinText = (() => {
       if(previous&&run.box.left-previous.box.right>run.fontSize*.12&&!/\s$/.test(text)&&!/^\s/.test(run.text))text+=' ';text+=run.text;group.push(run);if(normalized(text)===target){matches.push(group);break}if(normalized(text).length>target.length+2)break;}}
     return matches;
   }
-  function layout(group,edit,allRuns,obstacles,page){const first=group[0],rawWidth=group.reduce((sum,r)=>sum+r.advance,0),encoded=first.enc.encode(edit.replacement),newWidth=advance(first,encoded);
+  // A moved block is the same run drawn from a translated text matrix; collision checks then apply at the new place.
+  function shifted(run,offset){if(!offset||!offset.dx&&!offset.dy)return run;const m=multiply(run.ctm,run.matrix),det=m[0]*m[3]-m[1]*m[2];if(Math.abs(m[1])>.001||Math.abs(m[2])>.001||!det)throw Error('Moving rotated or skewed text is not supported. Your draft is kept.');const matrix=multiply(run.matrix,[1,0,0,1,(m[3]*offset.dx-m[2]*offset.dy)/det,(-m[1]*offset.dx+m[0]*offset.dy)/det]),moved={...run,matrix};moved.box=runBounds(moved);return moved;}
+  function layout(group,edit,allRuns,obstacles,page){const first=shifted(group[0],edit.offset),rawWidth=group.reduce((sum,r)=>sum+r.advance,0),encoded=first.enc.encode(edit.replacement),newWidth=advance(first,encoded);
     const originalBox={left:Math.min(...group.map(r=>r.box.left)),right:Math.max(...group.map(r=>r.box.right)),bottom:Math.min(...group.map(r=>r.box.bottom)),top:Math.max(...group.map(r=>r.box.top))};
     const requested=Number(edit.columnWidth)||0;
     // Never infer across a second column: nearby blocks to the right form a boundary.
@@ -56,17 +58,32 @@ window.ShoshinText = (() => {
     for(const other of allRuns){if(group.includes(other)||other.box.left<originalBox.right-1)continue;if(other.box.top<originalBox.top+first.fontSize*2&&other.box.bottom>originalBox.bottom-first.fontSize*8)right=Math.min(right,other.box.left-8);}
     if(requested>0)right=Math.min(right,originalBox.left+requested);
     const matrix=multiply(first.ctm,first.matrix),unit=Math.hypot(matrix[0],matrix[1]);
-    if(Math.abs(matrix[1])>.001||Math.abs(matrix[2])>.001||matrix[0]<=0||matrix[3]<=0){if(newWidth<=rawWidth&&!/[\r\n]/.test(edit.replacement))return {lines:[edit.replacement],leading:first.fontSize*1.4};throw Error('Reflow of rotated or skewed text is not yet supported. Your original font and draft are kept.');}
-    const maxWidth=(right-originalBox.left)/unit;if(maxWidth<first.fontSize)throw Error('There is not enough horizontal space for this text column.');
+    if(Math.abs(matrix[1])>.001||Math.abs(matrix[2])>.001||matrix[0]<=0||matrix[3]<=0){if(newWidth<=rawWidth&&!/[\r\n]/.test(edit.replacement)&&first===group[0])return {lines:[edit.replacement],leading:first.fontSize*1.4,first};throw Error('Reflow of rotated or skewed text is not yet supported. Your original font and draft are kept.');}
+    const maxWidth=(right-first.box.left)/unit;if(maxWidth<first.fontSize)throw Error('There is not enough horizontal space for this text column.');
     const width=text=>advance(first,first.enc.encode(text));const lines=[];
     for(const paragraph of edit.replacement.split(/\r?\n/)){let line='';for(const word of paragraph.trim().split(/\s+/).filter(Boolean)){if(width(word)>maxWidth)throw Error('A word is wider than the available column. Add a space or choose a wider text column.');const next=line?line+' '+word:word;if(line&&width(next)>maxWidth){lines.push(line);line=word}else line=next;}lines.push(line);}
     const leading=first.fontSize*1.4;const occupied=allRuns.filter(r=>!group.includes(r)).map(r=>r.box).concat(obstacles);
-    for(let i=0;i<lines.length;i++){const box=runBounds(first,width(lines[i]),-i*leading);if(box.left<0||box.right>page.getWidth()||box.bottom<0||box.top>page.getHeight())throw Error('The replacement does not fit on this page. Shorten it or use a wider column.');for(const object of occupied){if(overlaps(box,object)&&!(i===0&&overlaps(originalBox,object)&&box.left>=originalBox.left&&box.right<=originalBox.right))throw Error('The replacement would overlap nearby text, graphics or a form field. Shorten it or use a wider column.');}}
-    return {lines,leading};
+    for(let i=0;i<lines.length;i++){const box=runBounds(first,width(lines[i]),-i*leading);if(box.left<0||box.right>page.getWidth()||box.bottom<0||box.top>page.getHeight())throw Error('The replacement does not fit on this page. Shorten it or use a wider column.');for(const object of occupied){if(overlaps(box,object)&&!(i===0&&first===group[0]&&overlaps(originalBox,object)&&box.left>=originalBox.left&&box.right<=originalBox.right))throw Error('The replacement would overlap nearby text, graphics or a form field. Shorten it or use a wider column.');}}
+    return {lines,leading,first};
+  }
+  // New text boxes use the 14 standard PDF fonts, so text stays selectable without embedding a font file.
+  const FACES={Helvetica:['Helvetica','HelveticaBold','HelveticaOblique','HelveticaBoldOblique'],Times:['TimesRoman','TimesRomanBold','TimesRomanItalic','TimesRomanBoldItalic'],Courier:['Courier','CourierBold','CourierOblique','CourierBoldOblique']};
+  const ASCENT={Helvetica:.947,Times:.938,Courier:.867}; // baseline offset matching a CSS line-height of 1.2 in the on-page editor
+  const WIN_ANSI=new Set(new TextDecoder('windows-1252').decode(Uint8Array.from({length:224},(_,i)=>i+32)));
+  function wrapText(font,text,size,width){const lines=[];for(const paragraph of text.split(/\r?\n/)){let line='';for(const word of paragraph.split(/ +/)){const next=line?line+' '+word:word;if(line&&font.widthOfTextAtSize(next,size)>width){lines.push(line);line=word}else line=next;
+        while(font.widthOfTextAtSize(line,size)>width&&line.length>1){let cut=line.length-1;while(cut>1&&font.widthOfTextAtSize(line.slice(0,cut),size)>width)cut--;lines.push(line.slice(0,cut));line=line.slice(cut)}}lines.push(line);}return lines;}
+  async function drawAdditions(pdf,list){
+    for(const [page,e] of list)if(e.kind==='whiteout')page.drawRectangle({x:e.x,y:e.y-e.h,width:e.w,height:e.h,color:PDFLib.rgb(1,1,1),borderWidth:0});
+    const fonts=new Map();
+    for(const [page,e] of list){if(e.kind!=='text'||!e.text.trim())continue;if(page.getRotation().angle%360)throw Error('New text boxes cannot be added to rotated pages yet.');
+      const family=FACES[e.font]?e.font:'Helvetica',face=FACES[family][(e.bold?1:0)+(e.italic?2:0)];if(!fonts.has(face))fonts.set(face,await pdf.embedFont(StandardFonts[face]));const font=fonts.get(face);
+      for(const char of e.text.replace(/\r?\n/g,''))if(!WIN_ANSI.has(char))throw Error('“'+char+'” is not available in the standard '+family+' font used for new text. Use Latin characters, or Fill PDF form for other scripts.');
+      const size=Math.max(1,+e.size||12),hexColor=/^#[\da-f]{6}$/i.test(e.color||'')?e.color:'#000000',color=PDFLib.rgb(...[1,3,5].map(i=>parseInt(hexColor.slice(i,i+2),16)/255));
+      wrapText(font,e.text,size,Math.max(size,e.width)).forEach((line,i)=>{const w=font.widthOfTextAtSize(line,size),x=e.x+(e.align==='center'?(e.width-w)/2:e.align==='right'?e.width-w:0);page.drawText(line,{x,y:e.y-size*ASCENT[family]-i*size*1.2,size,font,color});});}
   }
   async function replace(file,editsByPage){
     const pdf=await PDFLib.PDFDocument.load(await file.arrayBuffer());
-    const originalPages=pdf.getPages();for(const [pageNum,edits] of editsByPage){if(!edits.size)continue;const page=originalPages[pageNum-1],context=pdf.context,resources=page.node.Resources(),fonts=resources.lookupMaybe(name('Font'),PDFDict),contents=page.node.Contents();
+    const originalPages=pdf.getPages(),additions=[];for(const [pageNum,all] of editsByPage){const edits=new Map([...all].filter(([,e])=>!e.kind));for(const e of all.values())if(e.kind)additions.push([originalPages[pageNum-1],e]);if(!edits.size)continue;const page=originalPages[pageNum-1],context=pdf.context,resources=page.node.Resources(),fonts=resources.lookupMaybe(name('Font'),PDFDict),contents=page.node.Contents();
       const refs=contents instanceof PDFArray?contents.asArray():[page.node.get(name('Contents'))],streams=refs.map(ref=>context.lookup(ref)),runs=[];
       let fontKey=null,fontSize=0,charSpace=0,wordSpace=0,hScale=1,rise=0,leading=0,color="",fillCode="0 g",strokeCode="0 G",gsCode="",renderMode=0,clipped=false,ctm=identity(),matrix=identity(),lineMatrix=identity(),pathPoints=[];const stack=[],obstacles=[];
       for(let streamIndex=0;streamIndex<streams.length;streamIndex++){const stream=streams[streamIndex];if(!(stream instanceof PDFRawStream))throw Error('Unsupported PDF content stream.');const data=decodePDFRawStream(stream).decode(),ts=tokens(data);let args=[];
@@ -89,11 +106,11 @@ window.ShoshinText = (() => {
         }
       }
       const annotations=page.node.lookupMaybe(name('Annots'),PDFArray);if(annotations)for(let i=0;i<annotations.size();i++){const a=annotations.lookup(i,PDFDict);if(a.get(name('Subtype'))?.toString()==='/Widget'){const r=a.lookupMaybe(name('Rect'),PDFArray);if(r){const v=r.asArray().map(x=>x.asNumber());obstacles.push({left:v[0],bottom:v[1],right:v[2],top:v[3]});}}}
-      if([...edits.values()].some(edit=>edit.paragraphFlow)){await ShoshinParagraphFlow.apply({pdf,page,runs,edits,obstacles});continue;}
-      const patches=new Map(),planned=[];for(const edit of edits.values()){const groups=matchRuns(runs,edit.original),group=groups[edit.occurrence||0];if(!group)throw Error('The selected text combines incompatible fonts or styles, or has an unsupported encoding. Select a smaller text span.');const first=group[0];if(!first.fontSize)throw Error('Invalid original font size');const flow=layout(group,edit,runs,obstacles.concat(planned),page);
+      if([...edits.values()].some(edit=>edit.paragraphFlow)){if([...edits.values()].some(edit=>edit.offset&&(edit.offset.dx||edit.offset.dy)))throw Error('Moved text keeps its own lines. Turn off “Move following text” to move a block.');await ShoshinParagraphFlow.apply({pdf,page,runs,edits,obstacles});continue;}
+      const patches=new Map(),planned=[];for(const edit of edits.values()){const groups=matchRuns(runs,edit.original),group=groups[edit.occurrence||0];if(!group)throw Error('The selected text combines incompatible fonts or styles, or has an unsupported encoding. Select a smaller text span.');if(!group[0].fontSize)throw Error('Invalid original font size');const flow=layout(group,edit,runs,obstacles.concat(planned),page),first=flow.first;
         for(let i=0;i<flow.lines.length;i++)planned.push(runBounds(first,advance(first,first.enc.encode(flow.lines[i])),-i*flow.leading));
         for(let i=0;i<group.length;i++){const run=group[i],list=patches.get(run.streamIndex)||[];if(list.some(x=>x.start===run.start))throw Error('Overlapping PDF text selections');let code=run.prefix;
-          if(i===0){for(let line=0;line<flow.lines.length;line++){if(line){const m=multiply(first.matrix,[1,0,0,1,0,-line*flow.leading]);code+=m.join(' ')+' Tm ';}code+='<'+hex(first.enc.encode(flow.lines[line]))+'> Tj ';}const end=multiply(run.matrix,[1,0,0,1,run.advance,0]),m=run.lineMatrix,det=m[0]*m[3]-m[1]*m[2],dx=(m[3]*(end[4]-m[4])-m[2]*(end[5]-m[5]))/det;code+=m.join(' ')+' Tm [<> '+(-dx/run.hScale/run.fontSize*1000).toFixed(5)+'] TJ';}
+          if(i===0){if(first!==group[0])code+=first.matrix.join(' ')+' Tm ';for(let line=0;line<flow.lines.length;line++){if(line){const m=multiply(first.matrix,[1,0,0,1,0,-line*flow.leading]);code+=m.join(' ')+' Tm ';}code+='<'+hex(first.enc.encode(flow.lines[line]))+'> Tj ';}const end=multiply(run.matrix,[1,0,0,1,run.advance,0]),m=run.lineMatrix,det=m[0]*m[3]-m[1]*m[2],dx=(m[3]*(end[4]-m[4])-m[2]*(end[5]-m[5]))/det;code+=m.join(' ')+' Tm [<> '+(-dx/run.hScale/run.fontSize*1000).toFixed(5)+'] TJ';}
           else code+='[<> '+(-run.advance/run.hScale/run.fontSize*1000).toFixed(5)+'] TJ';
           list.push({...run,replacement:new TextEncoder().encode(code+' ')});patches.set(run.streamIndex,list);
         }
@@ -102,8 +119,9 @@ window.ShoshinText = (() => {
       for(const [index,list] of patches){const data=list[0].data;list.sort((a,b)=>a.start-b.start);let length=data.length;for(const patch of list)length+=patch.replacement.length-(patch.end-patch.start);const result=new Uint8Array(length);let source=0,target=0;for(const patch of list){result.set(data.slice(source,patch.start),target);target+=patch.start-source;result.set(patch.replacement,target);target+=patch.replacement.length;source=patch.end}result.set(data.slice(source),target);const dict=streams[index].dict.clone(context);dict.delete(name('Filter'));dict.delete(name('DecodeParms'));revisedRefs[index]=context.register(PDFRawStream.of(dict,result));}
       page.node.set(name('Contents'),context.obj(revisedRefs));
     }
+    await drawAdditions(pdf,additions);
     const data=await pdf.save();data.sourcePages=originalPages.map(page=>pdf.getPages().indexOf(page)+1);return data;
   }
-  return {replace};
+  return {replace,wrapText,ASCENT};
 })();
 
