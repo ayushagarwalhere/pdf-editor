@@ -1,52 +1,89 @@
-/* Continuous PDF viewer. Every page gets a placeholder of the right shape; only pages near the visible area hold a canvas.
-   Canvases are drawn at CSS width × devicePixelRatio, so text stays sharp at any zoom on high-DPI screens. */
+/* Continuous PDF viewer. Every page gets a placeholder of its real shape; only pages near the visible area hold a canvas.
+   Canvases are drawn at CSS width × devicePixelRatio, so text stays sharp on high-DPI screens. When a whole page would be
+   too large for one canvas (deep zoom), the page keeps a capped canvas as a placeholder and the visible part is drawn
+   again at full resolution, like the pdf.js viewer does. */
 const MAX_CANVAS_PIXELS = 16e6; // iOS Safari refuses larger canvases
 
 // Mounts every page of a pdf.js document into `scroller` (an overflow:auto element). zoom 1 = fit the scroller's width.
-function mountPdfPages(scroller, doc, {label = 'PDF page', onPage = () => {}, onZoom = () => {}, buffer = '150%'} = {}) {
-  const slots = [], live = new Map(), visible = new Set();
-  let zoom = 1, current = 1, gone = false, frame = 0, timer = 0, lastWidth = 0, pageWidth = 612;
+// decorate(slot, pageNumber, viewportAtScale1) runs once per page, for overlays; they survive canvas release.
+// Each slot carries --scale (CSS px per PDF point), so overlays can size text in PDF points.
+function mountPdfPages(scroller, doc, {label = 'PDF page', onPage = () => {}, onZoom = () => {}, decorate, renderOptions = {}, buffer = '150%'} = {}) {
+  const slots = [], sizes = [], live = new Map(), visible = new Set();
+  let zoom = 1, current = 1, gone = false, frame = 0, timer = 0, detailTimer = 0, lastWidth = 0;
   const gap = () => parseFloat(getComputedStyle(scroller).paddingLeft) * 2 || 0;
   const cssWidth = () => Math.max(80, Math.floor((scroller.clientWidth - gap()) * zoom));
+  const removeCanvas = canvas => { if (canvas) { canvas.width = canvas.height = 0; canvas.remove() } };
 
   async function draw(slot) {
-    const width = cssWidth(), had = live.get(slot);
-    if (gone || had?.width === width && had.dpr === devicePixelRatio) return;
+    const width = cssWidth(), dpr = devicePixelRatio, had = live.get(slot);
+    if (gone) return;
+    if (had?.width === width && had.dpr === dpr) return drawDetail(slot);
     had?.task?.cancel();
-    const entry = {width, dpr: devicePixelRatio};
+    had?.detailTask?.cancel();
+    const entry = {width, dpr};
     live.set(slot, entry);
     try {
       const page = await doc.getPage(+slot.dataset.page);
       if (live.get(slot) !== entry) return;
-      const base = page.getViewport({scale: 1});
-      slot.style.aspectRatio = base.width + ' / ' + base.height;
-      const scale = Math.min(width * devicePixelRatio / base.width, Math.sqrt(MAX_CANVAS_PIXELS / (base.width * base.height)));
+      const base = page.getViewport({scale: 1}), wanted = width * dpr / base.width;
+      const scale = Math.min(wanted, Math.sqrt(MAX_CANVAS_PIXELS / (base.width * base.height)));
+      entry.capped = scale < wanted * .99;
       const viewport = page.getViewport({scale});
       const canvas = document.createElement('canvas');
+      canvas.className = 'page-bitmap';
       canvas.width = Math.floor(viewport.width);
       canvas.height = Math.floor(viewport.height);
       canvas.setAttribute('role', 'img');
       canvas.setAttribute('aria-label', label + ' ' + slot.dataset.page);
-      entry.task = page.render({viewport, canvasContext: canvas.getContext('2d', {alpha: false})});
+      entry.task = page.render({...renderOptions, viewport, canvasContext: canvas.getContext('2d', {alpha: false})});
       await entry.task.promise;
       if (live.get(slot) !== entry) { canvas.width = canvas.height = 0; return }
-      const old = slot.querySelector('canvas');
-      if (old) old.width = old.height = 0;
-      slot.replaceChildren(canvas);
+      const old = slot.querySelector('.page-bitmap');
+      if (old) { old.replaceWith(canvas); old.width = old.height = 0 } else slot.prepend(canvas);
+      if (!entry.capped) removeCanvas(slot.querySelector('.page-detail'));
       slot.classList.remove('is-error');
+      if (entry.capped) drawDetail(slot);
     } catch (e) {
       if (live.get(slot) === entry && e?.name !== 'RenderingCancelledException') { live.delete(slot); slot.classList.add('is-error') }
     }
+  }
+
+  // Draws the visible part of a capped page at full resolution on a canvas placed over the placeholder.
+  async function drawDetail(slot) {
+    const entry = live.get(slot);
+    if (!entry?.capped || gone) return;
+    const view = scroller.getBoundingClientRect(), box = slot.getBoundingClientRect();
+    const x0 = Math.max(0, Math.floor(Math.max(view.left, box.left) - box.left)), y0 = Math.max(0, Math.floor(Math.max(view.top, box.top) - box.top));
+    const x1 = Math.min(box.width, Math.ceil(Math.min(view.right, box.right) - box.left)), y1 = Math.min(box.height, Math.ceil(Math.min(view.bottom, box.bottom) - box.top));
+    entry.detailTask?.cancel();
+    if (x1 <= x0 || y1 <= y0) return removeCanvas(slot.querySelector('.page-detail'));
+    const w = x1 - x0, h = y1 - y0, dpr = Math.min(entry.dpr, Math.sqrt(MAX_CANVAS_PIXELS / (w * h)));
+    const page = await doc.getPage(+slot.dataset.page);
+    if (live.get(slot) !== entry) return;
+    const base = page.getViewport({scale: 1}), viewport = page.getViewport({scale: box.width * dpr / base.width});
+    const canvas = document.createElement('canvas'), task = {};
+    canvas.className = 'page-detail';
+    canvas.setAttribute('aria-hidden', 'true');
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    Object.assign(canvas.style, {left: x0 / box.width * 100 + '%', top: y0 / box.height * 100 + '%', width: w / box.width * 100 + '%', height: h / box.height * 100 + '%'});
+    try {
+      entry.detailTask = page.render({...renderOptions, viewport, transform: [1, 0, 0, 1, -x0 * dpr, -y0 * dpr], canvasContext: canvas.getContext('2d', {alpha: false})});
+      task.self = entry.detailTask;
+      await entry.detailTask.promise;
+    } catch { canvas.width = canvas.height = 0; return }
+    if (live.get(slot) !== entry || entry.detailTask !== task.self) { canvas.width = canvas.height = 0; return }
+    const old = slot.querySelector('.page-detail');
+    if (old) { old.replaceWith(canvas); old.width = old.height = 0 } else slot.querySelector('.page-bitmap')?.after(canvas);
   }
 
   function release(slot) {
     const entry = live.get(slot);
     if (!entry) return;
     entry.task?.cancel();
+    entry.detailTask?.cancel();
     live.delete(slot);
-    const canvas = slot.querySelector('canvas');
-    if (canvas) canvas.width = canvas.height = 0;
-    slot.replaceChildren();
+    slot.querySelectorAll('.page-bitmap,.page-detail').forEach(removeCanvas);
     doc.getPage(+slot.dataset.page).then(page => page.cleanup(), () => {});
   }
 
@@ -65,7 +102,11 @@ function mountPdfPages(scroller, doc, {label = 'PDF page', onPage = () => {}, on
     while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (slots[mid].offsetTop <= line) lo = mid; else hi = mid - 1 }
     if (lo + 1 !== current) { current = lo + 1; onPage(current, slots.length) }
   }
-  const onScroll = () => { frame ||= requestAnimationFrame(track) };
+  const onScroll = () => {
+    frame ||= requestAnimationFrame(track);
+    clearTimeout(detailTimer);
+    detailTimer = setTimeout(() => visible.forEach(drawDetail), 100);
+  };
   scroller.addEventListener('scroll', onScroll, {passive: true});
 
   // Keeps the same spot of the current page under the top edge while the width changes.
@@ -73,12 +114,12 @@ function mountPdfPages(scroller, doc, {label = 'PDF page', onPage = () => {}, on
     const width = cssWidth(), anchor = slots[current - 1];
     const fraction = anchor ? (scroller.scrollTop - anchor.offsetTop) / (anchor.offsetHeight || 1) : 0;
     const across = scroller.scrollWidth > scroller.clientWidth ? (scroller.scrollLeft + scroller.clientWidth / 2) / scroller.scrollWidth : .5;
-    for (const slot of slots) slot.style.width = width + 'px';
+    slots.forEach((slot, i) => { slot.style.width = width + 'px'; slot.style.setProperty('--scale', width / sizes[i].width) });
     if (anchor) scroller.scrollTop = anchor.offsetTop + fraction * anchor.offsetHeight;
     scroller.scrollLeft = across * scroller.scrollWidth - scroller.clientWidth / 2;
     clearTimeout(timer);
     timer = setTimeout(() => visible.forEach(draw), 120); // the stretched old bitmap shows only until this redraw
-    onZoom(zoom, width / (pageWidth * 96 / 72));
+    onZoom(zoom, width / (sizes[0].width * 96 / 72));
   }
   const resized = new ResizeObserver(() => { if (scroller.clientWidth !== lastWidth) { lastWidth = scroller.clientWidth; layout() } });
 
@@ -89,19 +130,20 @@ function mountPdfPages(scroller, doc, {label = 'PDF page', onPage = () => {}, on
   };
   scroller.addEventListener('wheel', onWheel, {passive: false});
 
-  const ready = doc.getPage(1).then(page => {
+  // Page sizes come first (no drawing), so every placeholder has its real shape and the scrollbar does not jump.
+  const ready = Promise.all(Array.from({length: doc.numPages}, (_, i) => doc.getPage(i + 1).then(page => page.getViewport({scale: 1})))).then(views => {
     if (gone) return;
-    const {width, height} = page.getViewport({scale: 1});
-    pageWidth = width;
     const frag = document.createDocumentFragment();
-    for (let n = 1; n <= doc.numPages; n++) {
+    views.forEach((view, i) => {
       const slot = document.createElement('div');
       slot.className = 'pdf-page';
-      slot.dataset.page = n;
-      slot.style.aspectRatio = width + ' / ' + height; // corrected per page when drawn
+      slot.dataset.page = i + 1;
+      slot.style.aspectRatio = view.width + ' / ' + view.height;
+      sizes.push(view);
       slots.push(slot);
       frag.append(slot);
-    }
+      decorate?.(slot, i + 1, view);
+    });
     scroller.replaceChildren(frag);
     lastWidth = scroller.clientWidth;
     layout();
@@ -115,6 +157,7 @@ function mountPdfPages(scroller, doc, {label = 'PDF page', onPage = () => {}, on
     get page() { return current },
     get count() { return slots.length },
     get zoom() { return zoom },
+    slot: n => slots[n - 1],
     setZoom(value) { zoom = Math.min(5, Math.max(.25, value)); if (slots.length) layout() },
     goTo(n) {
       const slot = slots[Math.min(slots.length, Math.max(1, n)) - 1];
@@ -128,6 +171,7 @@ function mountPdfPages(scroller, doc, {label = 'PDF page', onPage = () => {}, on
       watcher.disconnect();
       resized.disconnect();
       clearTimeout(timer);
+      clearTimeout(detailTimer);
       cancelAnimationFrame(frame);
       scroller.removeEventListener('scroll', onScroll);
       scroller.removeEventListener('wheel', onWheel);
