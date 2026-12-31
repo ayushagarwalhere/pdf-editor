@@ -4,7 +4,7 @@ Free, responsive PDF and image tools hosted as a static site on Vercel. The app 
 
 See the [product and engineering brief](PROJECT-BRIEF.md) for the technology behind each tool, current limitations and release priorities.
 
-Open a PDF or image to preview it before choosing a tool. Use the file selector for batches, or search and filter the directory. Pending document edits save automatically when switching to a compatible tool. If saving fails, the current editor and draft stay open with an explanation. **Apply to document** saves immediately; **Undo** and **Redo** restore document versions; **Download current** saves the current version. Selecting an incompatible tool or starting over still requires confirmation to clear the selection.
+Open a PDF or image to preview it before choosing a tool. The preview shows every page in one vertical scroll at fit width, drawn sharp for the screen's pixel density and redrawn when you zoom (Ctrl+plus/minus, Ctrl+0, or pinch on a trackpad). Drag the bar between the document and the tool panel to resize it, or hide the panel. Several documents can be open as tabs; each keeps its own versions, and switching tabs saves pending edits the same way switching tools does. Ctrl+K finds any tool, Ctrl+O opens a file, and files can be dropped anywhere on the page. Use the file selector for batches, or search and filter the directory. Pending document edits save automatically when switching to a compatible tool. If saving fails, the current editor and draft stay open with an explanation. **Apply to document** saves immediately; **Undo** and **Redo** restore document versions; **Download current** saves the current version. Selecting an incompatible tool or starting over still requires confirmation to clear the selection.
 
 PDF text replacement retains the original font resources, text size and color, links and form fields, and keeps text selectable. Matching adjacent runs across Tj/TJ and quote-style operators can be edited together. **Select whole paragraph** includes mixed fonts and styles across nearby lines. Unchanged words keep their original styles; replaced words inherit the removed span's style where it can be matched, and inserted words inherit the preceding style. The native PDF preview shows the actual export result.
 
@@ -39,6 +39,8 @@ Upload limits live in `forms.js`, read from the official notices linked there. W
 Run `python tests/text-switch.py` to verify automatic tool switching, unsupported-glyph draft retention and undo/redo. Run `python tests/native-text.py` to verify standard and embedded-font replacement with an independent PDF reader, including graphics, links and form fields. The latter uses Arial on Windows or DejaVu Sans on Linux; set `PDF_TEST_FONT` for another TrueType fixture.
 
 Run `python tests/reflow.py` for split runs, line wrapping, following-text placement, graphic collisions and embedded-font checks. Run `python tests/reflow-browser.py` for native live preview, user column width, selectable export, automatic retention and mobile layout.
+
+Run `python tests/viewer.py` for sharp continuous rendering, page jump, the resizable panel, document tabs and the tool palette.
 
 Run `python tests/paragraph-flow.py` for mixed fonts/colors/sizes, downstream movement, page insertion, native annotations and original-page mapping. Run `python tests/paragraph-browser.py` for paragraph selection, continuation previews, auto-save and version history.
 
