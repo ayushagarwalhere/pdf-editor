@@ -56,7 +56,10 @@ try:
         before = page.evaluate("document.querySelector('.ew-page').clientWidth")
         page.click('[data-act=zoomin]')
         assert page.evaluate("document.querySelector('.ew-page').clientWidth") > before
+        page.fill('.ew-zoomval', '250'); page.press('.ew-zoomval', 'Enter')
+        assert abs(page.evaluate("document.querySelector('.ew-page').clientWidth") - 595 * 250 / 75) < 2
         page.click('[data-act=fit]')
+        assert page.locator('.ew-page[role=region][aria-label="Page 1"]').count() == 1
         page.fill('.ew-pagebox input', '1'); page.press('.ew-pagebox input', 'Enter')
 
         # In-place edit of existing text keeps the original font and stays selectable.
@@ -71,7 +74,10 @@ try:
 
         # Move existing text 20 pt down with the keyboard (original font kept).
         page.locator('.pdf-text-choice[data-page="3"]', has_text='Please pay').focus()
-        page.keyboard.press('Alt+Shift+ArrowDown'); page.keyboard.press('Alt+Shift+ArrowDown'); settle(page)
+        page.keyboard.press('Alt+Shift+ArrowDown'); settle(page); page.wait_for_timeout(300)
+        # Focus survives the preview redraw, so the second move is not lost.
+        assert page.evaluate("document.activeElement.matches('.pdf-text-choice[data-page=\"3\"]')"), page.evaluate('document.activeElement.outerHTML.slice(0, 120)')
+        page.keyboard.press('Alt+Shift+ArrowDown'); settle(page)
 
         # Add a new text box on page 2 by clicking the page.
         page.click('[data-mode=text]')
@@ -115,16 +121,16 @@ try:
         assert all(not pg.get_images() for pg in out)
 
         # Undo/redo walk the editor history, including the replace-all step.
-        page.click('[data-act=undo]'); settle(page)
+        page.click('#undoDocument'); settle(page)
         assert 'Quarterly report page 1' in export(page)[0].get_text()
-        page.click('[data-act=redo]'); settle(page)
+        page.click('#redoDocument'); settle(page)
         assert 'Annual report page 1' in export(page)[0].get_text()
 
         # Delete key removes a selected text box; undo restores it.
         page.keyboard.press('Escape')
         page.locator('.ew-box').focus(); page.keyboard.press('Delete'); settle(page)
         assert page.locator('.ew-box').count() == 0
-        page.click('[data-act=undo]'); settle(page)
+        page.click('#undoDocument'); settle(page)
         assert page.locator('.ew-box').count() == 1
 
         # Missing glyphs fail explicitly, keep the draft and offer a standard-font text box.
@@ -134,13 +140,54 @@ try:
         assert 'kept' in page.inner_text('.sign-help'), page.inner_text('.sign-help')
         page.click('.ew-fix .ew-primary')
         page.wait_for_selector('.sign-help:has-text("not available in the standard")', timeout=60000)
-        page.click('[data-act=undo]'); page.click('[data-act=undo]'); settle(page)
+        page.click('#undoDocument'); page.click('#undoDocument'); settle(page)
         assert 'The total amount due is 4,200' in export(page)[1].get_text()
+
+        # A Chrome "Save as PDF" file (embedded Arial subset): edit one number in a line.
+        # Paragraph flow refuses this layout, so the edit must fall back to a bounded replacement in the same font.
+        maker = context.new_page()
+        maker.set_content('<p style="font:16px Arial;margin:60px">Invoice total: 12,500 rupees</p><p style="font:16px Arial;margin:0 60px">Paid by bank transfer.</p>')
+        (folder / 'chrome.pdf').write_bytes(maker.pdf(format='A4')); maker.close()
+        page.goto(f'http://127.0.0.1:{server.server_port}/?tool=edit-text')
+        page.set_input_files('#file', folder / 'chrome.pdf'); page.wait_for_selector('.ew-layer .pdf-text-choice')
+        target = page.locator('.pdf-text-choice', has_text='12,500').first
+        original_text = target.inner_text(); target.click()
+        page.keyboard.press('Control+a'); page.keyboard.type(original_text.replace('12,500', '15,200')); page.keyboard.press('Enter')
+        page.wait_for_selector('.sign-help:has-text("Live PDF preview")', timeout=60000); settle(page)
+        assert 'kept its original line layout' in page.inner_text('.sign-help'), page.inner_text('.sign-help')
+        chrome_out = export(page); chrome_in = pymupdf.open(folder / 'chrome.pdf')
+        assert 'Invoice total: 15,200 rupees' in chrome_out[0].get_text() and '12,500' not in chrome_out[0].get_text(), chrome_out[0].get_text()
+        assert [f[3] for f in chrome_out[0].get_fonts()] == [f[3] for f in chrome_in[0].get_fonts()]
+        # An unchecked flow choice is respected when another block is clicked.
+        page.uncheck('#flowParagraph'); page.locator('.pdf-text-choice', has_text='Paid by').first.click(); page.keyboard.press('Escape')
+        assert not page.is_checked('#flowParagraph')
+
+        # Word-style TrueType WinAnsi font without a Unicode map: the engine cannot touch it, so
+        # "Use a text box" and Delete cover the exact block with white-out instead of failing.
+        word = pymupdf.open(); wp = word.new_page()
+        wp.insert_text((72, 100), 'Word style paragraph that is quite long', fontsize=14)
+        wp.insert_text((72, 160), 'Delete this sentence please', fontsize=14)
+        xref = wp.get_fonts()[0][0]
+        for key, value in (('Subtype', '/TrueType'), ('BaseFont', '/ArialMT'), ('Encoding', '/WinAnsiEncoding')): word.xref_set_key(xref, key, value)
+        word.save(folder / 'word.pdf')
+        page.goto(f'http://127.0.0.1:{server.server_port}/?tool=edit-text')
+        page.set_input_files('#file', folder / 'word.pdf'); page.wait_for_selector('.ew-layer .pdf-text-choice')
+        page.locator('.pdf-text-choice', has_text='Word style').click()
+        page.keyboard.press('Control+a'); page.keyboard.type('Short')
+        page.click('.ew-props button:has-text("Use a text box")')
+        page.wait_for_selector('.sign-help:has-text("covered with white-out")', timeout=60000); settle(page)
+        page.locator('.pdf-text-choice', has_text='Delete this').focus(); page.keyboard.press('Delete')
+        page.wait_for_selector('.sign-help:has-text("covered with white-out")', timeout=60000); settle(page)
+        word_out = export(page)[0]
+        assert word_out.search_for('Short'), word_out.get_text()
+        white = lambda rect: min(word_out.get_pixmap(clip=pymupdf.Rect(*rect)).samples)
+        assert white((130, 88, 330, 103)) > 245, 'old text still visible after Use a text box'
+        assert white((72, 148, 260, 163)) > 245, 'deleted text still visible'
 
         page.set_viewport_size({'width': 390, 'height': 844})
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         assert not errors, errors
         browser.close()
-    print('Editor: multi-page render, in-place edit, delete, move, text box, white-out, find & replace all, undo/redo and mobile layout passed.')
+    print('Editor: multi-page render, in-place edit, delete, move, text box, white-out, find & replace all, undo/redo, Chrome-PDF bounded fallback, unmapped-font cover and mobile layout passed.')
 finally:
     server.shutdown(); server.server_close()
