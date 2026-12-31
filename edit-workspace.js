@@ -28,11 +28,11 @@ window.ShoshinEditor = (() => {
     const mount = host.mount;
     const toolbar = el('div', {className: 'ew-toolbar', role: 'toolbar', ariaLabel: 'PDF editor tools'}, `
       <div class="ew-group ew-modes" role="group" aria-label="Editing mode">
-        <button type="button" data-mode="edit" aria-pressed="true" title="Edit existing text">${I.edit}<span>Edit text</span></button>
-        <button type="button" data-mode="text" aria-pressed="false" title="Add a text box">${I.add}<span>Add text</span></button>
-        <button type="button" data-mode="whiteout" aria-pressed="false" title="Cover an area with white">${I.white}<span>White-out</span></button>
+        <button type="button" data-mode="edit" aria-pressed="true" aria-label="Edit text" title="Edit existing text">${I.edit}<span>Edit text</span></button>
+        <button type="button" data-mode="text" aria-pressed="false" aria-label="Add text box" title="Add a text box">${I.add}<span>Add text</span></button>
+        <button type="button" data-mode="whiteout" aria-pressed="false" aria-label="White-out" title="Cover an area with white">${I.white}<span>White-out</span></button>
       </div>
-      <button type="button" data-act="find" class="ew-findbtn" aria-expanded="false" title="Find and replace (Ctrl+F)">${I.find}<span>Find</span></button>
+      <button type="button" data-act="find" class="ew-findbtn" aria-expanded="false" aria-label="Find and replace" title="Find and replace (Ctrl+F)">${I.find}<span>Find</span></button>
       <div class="ew-group" role="group" aria-label="History">
         <button type="button" data-act="undo" aria-label="Undo" title="Undo (Ctrl+Z)">${I.undo}</button>
         <button type="button" data-act="redo" aria-label="Redo" title="Redo (Ctrl+Y)">${I.redo}</button>
@@ -267,7 +267,8 @@ window.ShoshinEditor = (() => {
       return node;
     }
     function hitNode(p, hit) {
-      const it = p.items[hit.index], text = currentText(p, it), b = it.box, from = hit.start / Math.max(1, text.length), to = (hit.start + hit.len) / Math.max(1, text.length);
+      const it = p.items[hit.index], text = currentText(p, it), b = it.box;
+      ctx2d.font = '100px ' + it.family; const full = ctx2d.measureText(text).width || 1, from = ctx2d.measureText(text.slice(0, hit.start)).width / full, to = ctx2d.measureText(text.slice(0, hit.start + hit.len)).width / full;
       const node = el('span', {className: 'ew-hit' + (hits[hitAt] === hit ? ' is-current' : '')});
       Object.assign(node.style, {left: (b.x + b.w * from) * 100 + '%', top: b.y * 100 + '%', width: Math.max(.002, b.w * (to - from)) * 100 + '%', height: b.h * 100 + '%'});
       return node;
