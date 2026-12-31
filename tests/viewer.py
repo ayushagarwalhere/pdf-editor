@@ -192,6 +192,7 @@ def main():
                 z.eval_on_selector("#paper", "e => e.scrollBy(e.clientWidth / 3, 400)")
                 wait_sharp(z)
             assert seen and seen[-1] >= 400, seen
+            assert all(v in (50, 67, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500) for v in seen), seen  # clean steps, 300% included
             ctx.close()
 
         # Phone: no splitter, no horizontal overflow, pages still fit the screen.

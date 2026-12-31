@@ -15,7 +15,7 @@ window.ShoshinEditor = (() => {
     grip: icon('<path d="M12 3v18M3 12h18M12 3 9 6M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>')
   };
   const CSS_FONT = {Helvetica: 'Helvetica, Arial, sans-serif', Times: '"Times New Roman", Times, serif', Courier: '"Courier New", Courier, monospace'};
-  const ZOOMS = [50, 75, 100, 125, 150, 200, 250, 300, 400], PX_PER_PT = 96 / 72;
+  const ZOOMS = [50, 67, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500], PX_PER_PT = 96 / 72;
   const el = (tag, props = {}, html) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) if (k.startsWith('aria') || k === 'role') e.setAttribute(k === 'role' ? k : 'aria-' + k.slice(4).toLowerCase(), v); else e[k] = v; if (html != null) e.innerHTML = html; return e };
   const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
   const ARROWS = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1]};
@@ -38,7 +38,7 @@ window.ShoshinEditor = (() => {
       </div>
       <div class="ew-group ew-zoom" role="group" aria-label="Zoom">
         <button type="button" data-act="zoomout" aria-label="Zoom out">${I.minus}</button>
-        <label class="ew-zoombox"><input type="number" class="ew-zoomval" min="25" max="400" step="5" inputmode="numeric" aria-label="Zoom percent"><span>%</span></label>
+        <label class="ew-zoombox"><input type="number" class="ew-zoomval" min="25" max="500" step="5" inputmode="numeric" aria-label="Zoom percent"><span>%</span></label>
         <button type="button" data-act="zoomin" aria-label="Zoom in">${I.plus}</button>
         <button type="button" data-act="fit" class="ew-fit" title="Fit page width">Fit</button>
       </div>`);
@@ -631,7 +631,7 @@ window.ShoshinEditor = (() => {
       ({find: () => findBar.hidden ? openFind() : closeFind(), prev: () => goPage(currentPage() - 1), next: () => goPage(currentPage() + 1), zoomin: () => stepZoom(1), zoomout: () => stepZoom(-1), fit: () => setZoom('fit')})[b.dataset.act]?.();
     };
     pageInput.onchange = () => goPage(+pageInput.value);
-    toolbar.querySelector('.ew-zoomval').onchange = event => setZoom(clamp(+event.target.value || 100, 25, 400));
+    toolbar.querySelector('.ew-zoomval').onchange = event => setZoom(clamp(+event.target.value || 100, 25, 500));
     function updateProps() {
       const sel = host.selection(), a = current && (editOf(current.page, current.key) || (inline?.draft && inline.key === current.key ? inline.draft : null));
       const label = text => el('strong', {className: 'ew-kind'}, text), tip = text => el('span', {className: 'ew-tip'}, text);

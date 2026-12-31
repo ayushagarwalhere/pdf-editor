@@ -187,10 +187,11 @@ function createReader(isPdf, openImage) {
   const byId = id => document.getElementById(id);
   const host = byId('reader'), paper = byId('paper'), source = byId('sourceFile'), note = byId('previewNote');
   const jump = byId('pageJump'), count = byId('pageCount'), level = byId('zoomLevel'), fit = byId('zoom');
-  let task, imageUrl, viewer, image, turn = 0, zoom = 1;
+  let task, imageUrl, viewer, image, turn = 0, zoom = 1, ratio = 1; // ratio: shown percent per unit of fit-relative zoom
+  const STEPS = [50, 67, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500];
 
   function showZoom(value, actual) {
-    zoom = value;
+    zoom = value; if (value) ratio = actual / value;
     level.textContent = Math.round(actual * 100) + '%';
     fit.setAttribute('aria-pressed', String(Math.abs(value - 1) < .01));
     byId('zoomOut').disabled = value <= .25;
@@ -204,7 +205,8 @@ function createReader(isPdf, openImage) {
     image.style.maxWidth = zoom > 1 ? 'none' : '';
     showZoom(zoom, zoom);
   }
-  const step = dir => setZoom(dir > 0 ? zoom * 1.25 : zoom / 1.25);
+  // Steps land on round percentages of actual size, not multiples of the fit width.
+  const step = dir => { const now = zoom * ratio * 100, next = dir > 0 ? STEPS.find(z => z > now + 1) : STEPS.filter(z => z < now - 1).pop(); if (next) setZoom(next / 100 / ratio) };
 
   function close() {
     turn++;
