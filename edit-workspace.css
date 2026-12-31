@@ -13,7 +13,11 @@
 .ew-pagebox{display:flex;align-items:center;gap:4px;font-size:14px;color:var(--muted);white-space:nowrap}
 .ew-pagebox input{width:46px;padding:5px 4px;border:1px solid #bcc5d8;border-radius:7px;text-align:center;font-size:14px;-moz-appearance:textfield}
 .ew-pagebox input::-webkit-inner-spin-button{display:none}
-.ew-zoomval{min-width:58px!important;font-variant-numeric:tabular-nums}
+.ew-zoombox{display:flex;align-items:center;gap:2px;font-size:14px;color:var(--muted)}
+.ew-zoomval{width:52px;padding:5px 4px;border:1px solid #bcc5d8;border-radius:7px;text-align:center;font-size:14px;font-variant-numeric:tabular-nums;-moz-appearance:textfield}
+.ew-zoomval::-webkit-inner-spin-button{display:none}
+.ew-root.is-busy :is(.ew-toolbar,.ew-props,.ew-scroll){pointer-events:none;opacity:.6}
+.ew-root.is-busy .ew-status{background:#f3f5ff}
 .ew-status{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:4px 14px;border-bottom:1px solid var(--line);min-height:44px}
 .ew-status>.sign-help{margin:0;flex:1 1 260px}
 .ew-props,.ew-find{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:7px 12px;border-bottom:1px solid var(--line);font-size:14px;min-height:50px}

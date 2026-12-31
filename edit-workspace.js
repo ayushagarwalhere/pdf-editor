@@ -7,8 +7,6 @@ window.ShoshinEditor = (() => {
     add: icon('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 9h8M12 9v7"/>'),
     white: icon('<rect x="3" y="6" width="18" height="12" rx="2"/><path d="m7 18 10-12"/>'),
     find: icon('<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>'),
-    undo: icon('<path d="M9 5 4 10l5 5"/><path d="M4 10h10a6 6 0 0 1 0 12h-3"/>'),
-    redo: icon('<path d="m15 5 5 5-5 5"/><path d="M20 10H10a6 6 0 0 0 0 12h3"/>'),
     prev: icon('<path d="m15 6-6 6 6 6"/>'), next: icon('<path d="m9 6 6 6-6 6"/>'),
     up: icon('<path d="m6 15 6-6 6 6"/>'), down: icon('<path d="m6 9 6 6 6-6"/>'),
     minus: icon('<path d="M6 12h12"/>'), plus: icon('<path d="M6 12h12M12 6v12"/>'),
@@ -17,7 +15,7 @@ window.ShoshinEditor = (() => {
     grip: icon('<path d="M12 3v18M3 12h18M12 3 9 6M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>')
   };
   const CSS_FONT = {Helvetica: 'Helvetica, Arial, sans-serif', Times: '"Times New Roman", Times, serif', Courier: '"Courier New", Courier, monospace'};
-  const ZOOMS = [50, 75, 100, 125, 150, 200, 300, 400], PX_PER_PT = 96 / 72;
+  const ZOOMS = [50, 75, 100, 125, 150, 200, 250, 300, 400], PX_PER_PT = 96 / 72;
   const el = (tag, props = {}, html) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) if (k.startsWith('aria') || k === 'role') e.setAttribute(k === 'role' ? k : 'aria-' + k.slice(4).toLowerCase(), v); else e[k] = v; if (html != null) e.innerHTML = html; return e };
   const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
   const ARROWS = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1]};
@@ -33,10 +31,6 @@ window.ShoshinEditor = (() => {
         <button type="button" data-mode="whiteout" aria-pressed="false" aria-label="White-out" title="Cover an area with white">${I.white}<span>White-out</span></button>
       </div>
       <button type="button" data-act="find" class="ew-findbtn" aria-expanded="false" aria-label="Find and replace" title="Find and replace (Ctrl+F)">${I.find}<span>Find</span></button>
-      <div class="ew-group" role="group" aria-label="History">
-        <button type="button" data-act="undo" aria-label="Undo" title="Undo (Ctrl+Z)">${I.undo}</button>
-        <button type="button" data-act="redo" aria-label="Redo" title="Redo (Ctrl+Y)">${I.redo}</button>
-      </div>
       <div class="ew-group ew-nav" role="group" aria-label="Pages">
         <button type="button" data-act="prev" aria-label="Previous page">${I.prev}</button>
         <label class="ew-pagebox"><input type="number" min="1" value="1" inputmode="numeric" aria-label="Page number"><span class="ew-count">/ 1</span></label>
@@ -44,8 +38,9 @@ window.ShoshinEditor = (() => {
       </div>
       <div class="ew-group ew-zoom" role="group" aria-label="Zoom">
         <button type="button" data-act="zoomout" aria-label="Zoom out">${I.minus}</button>
-        <button type="button" data-act="fit" class="ew-zoomval" title="Fit width">100%</button>
+        <label class="ew-zoombox"><input type="number" class="ew-zoomval" min="25" max="400" step="5" inputmode="numeric" aria-label="Zoom percent"><span>%</span></label>
         <button type="button" data-act="zoomin" aria-label="Zoom in">${I.plus}</button>
+        <button type="button" data-act="fit" class="ew-fit" title="Fit page width">Fit</button>
       </div>`);
     const props = el('div', {className: 'ew-props', role: 'group', ariaLabel: 'Selection properties'});
     const findBar = el('div', {className: 'ew-find', role: 'search', hidden: true}, `
@@ -130,7 +125,7 @@ window.ShoshinEditor = (() => {
         let slot = slots[i];
         if (!slot) {
           slot = {el: el('div', {className: 'ew-page'}), canvas: el('canvas', {className: 'ew-canvas', ariaHidden: 'true'}), label: el('span', {className: 'ew-label'})};
-          slot.el.append(slot.canvas, slot.label); column.append(slot.el); slots.push(slot); io.observe(slot.el);
+          slot.el.setAttribute('role', 'region'); slot.el.append(slot.canvas, slot.label); column.append(slot.el); slots.push(slot); io.observe(slot.el);
           slot.el.addEventListener('pointerdown', event => pagePointer(event, slot));
         }
         const source = owner.get(i + 1) || null; if (source) lastSource = source;
@@ -150,8 +145,8 @@ window.ShoshinEditor = (() => {
       if (!changed) return;
       layout.last = s;
       slots.forEach((slot, i) => { const size = display.sizes[i]; slot.el.style.width = size.w * s + 'px'; slot.el.style.height = size.h * s + 'px'; slot.dirty = true });
-      const pct = Math.round(s / PX_PER_PT * 100), fitButton = toolbar.querySelector('.ew-zoomval');
-      fitButton.textContent = pct + '%'; fitButton.setAttribute('aria-label', `Zoom ${pct}%. Fit to width`);
+      const zoomInput = toolbar.querySelector('.ew-zoomval');
+      if (document.activeElement !== zoomInput) zoomInput.value = Math.round(s / PX_PER_PT * 100);
       if (!force) scroller.scrollTop = ratio * scroller.scrollHeight;
       refresh(); slots.filter(x => x.visible).forEach(queue);
       toolbar.querySelector('.ew-count').textContent = '/ ' + slots.length;
@@ -186,12 +181,12 @@ window.ShoshinEditor = (() => {
       previewTimer = setTimeout(async () => {
         const snapshot = structuredClone(edits);
         try {
-          let doc = orig, source = pages.map(p => p.n);
-          if (has) { const data = await ShoshinText.replace(f, snapshot); source = data.sourcePages; doc = await pdfjsLib.getDocument({data, isEvalSupported: false}).promise }
+          let doc = orig, source = pages.map(p => p.n), notes = [];
+          if (has) { const data = await ShoshinText.replace(f, snapshot); source = data.sourcePages; notes = data.notes || []; doc = await pdfjsLib.getDocument({data, isEvalSupported: false}).promise }
           if (token !== previewToken || f !== file) { if (doc !== orig) doc.destroy(); return }
           await setDisplay(doc, source);
           scroller.classList.remove('is-pending'); fix.hidden = true;
-          help(has ? 'Live PDF preview. Original fonts and sizes preserved. This is the exported result.' : 'No changes · showing the original document.');
+          help(has ? 'Live PDF preview. Original fonts and sizes preserved. This is the exported result.' + (notes.length ? ' ' + notes.join(' ') + '.' : '') : 'No changes · showing the original document.');
         } catch (error) {
           if (token !== previewToken) return;
           help('Preview unchanged: ' + error.message + (/kept/.test(error.message) ? '' : ' Your draft is kept.')); offerFix(error);
@@ -208,7 +203,7 @@ window.ShoshinEditor = (() => {
       const replacements = [...map.values()].filter(e => !e.kind);
       if (replacements.length > 1) replacements.forEach(e => { e.paragraphFlow = false });
     }
-    function commit() { host.changed(); refresh(); schedulePreview(); updateProps() }
+    function commit() { generation++; host.changed(); refresh(); schedulePreview(); updateProps() }
     function toView(p, x, y) { const [vx, vy] = p.vp.convertToViewportPoint(x, y); return [vx / p.vp.width, vy / p.vp.height] }
     function toPdf(p, fx, fy) { return p.vp.convertToPdfPoint(fx * p.vp.width, fy * p.vp.height) }
     const ctx2d = document.createElement('canvas').getContext('2d');
@@ -240,8 +235,10 @@ window.ShoshinEditor = (() => {
           else nodes.push(inline.input, inline.grip);
         }
         const focused = inline && p.layer.contains(document.activeElement) ? document.activeElement : null;
+        const lost = !inline && lastFocus?.page === p.n && (p.layer.contains(document.activeElement) || [document.body, scroller, null].includes(document.activeElement));
         p.layer.replaceChildren(...nodes);
         if (focused && focused.isConnected && document.activeElement !== focused) focused.focus({preventScroll: true});
+        if (lost) nodes.find(n => lastFocus.key != null ? n.dataset?.key === lastFocus.key : n.dataset?.index == lastFocus.index && n.classList.contains('pdf-text-choice'))?.focus({preventScroll: true});
       }
     }
     function additionNode(p, key, a) {
@@ -293,6 +290,7 @@ window.ShoshinEditor = (() => {
     }
     const currentText = (p, it) => editOf(p.n, it.index)?.replacement ?? it.item.str;
     function editItem(p, it, fromKeyboard) {
+      if (busy) return;
       if (inline && !inline.kind && inline.page === p.n && inline.key === it.index) return;
       if (inline) closeInline(true);
       current = null; host.select(selectionOf(p, it));
@@ -323,7 +321,10 @@ window.ShoshinEditor = (() => {
       input.onblur = () => setTimeout(() => { if (inline?.input === input && document.activeElement !== input && !props.contains(document.activeElement)) closeInline(true) }, 0);
       updateProps();
     }
-    const focusItem = (p, it) => p.layer.querySelector(`.pdf-text-choice[data-index="${it.index}"]`)?.focus({preventScroll: true});
+    // The block last worked on keeps keyboard focus across preview redraws, so repeated Alt+arrow moves keep working.
+    let lastFocus = null;
+    const focusItem = (p, it) => { lastFocus = {page: p.n, index: it.index}; p.layer.querySelector(`.pdf-text-choice[data-index="${it.index}"]`)?.focus({preventScroll: true}) };
+    document.addEventListener('pointerdown', event => { if (!event.target.closest?.('.pdf-text-choice,.ew-box,.ew-whiteout,.ew-inline,.ew-grip,.ew-props')) lastFocus = null }, true);
     function closeInline(save) {
       const state = inline; if (!state) return; inline = null;
       state.input.remove(); state.grip?.remove();
@@ -342,7 +343,6 @@ window.ShoshinEditor = (() => {
       document.getElementById('textReplacement').value = value;
       if (offset || prior?.offset || others || value === '') {
         // Moves, deletions and second edits on a page keep their lines in place (bounded replacement).
-        document.getElementById('flowParagraph').checked = false;
         const columnWidth = Number(document.getElementById('textColumnWidth')?.value) || 0, moved = offset || prior?.offset;
         if (value === it.item.str && !columnWidth && !(moved && (moved.dx || moved.dy))) setEdit(p.n, it.index, null);
         else setEdit(p.n, it.index, {box: it.box, original: it.item.str, replacement: value, occurrence: it.occurrence, columnWidth, paragraphFlow: false, anchor: {x: it.item.transform[4], y: it.item.transform[5]}, offset: moved});
@@ -368,8 +368,8 @@ window.ShoshinEditor = (() => {
       grip.onpointerup = e => { grip.onpointermove = grip.onpointerup = null; const dx = (e.clientX - start[0]) / s, dy = -(e.clientY - start[1]) / s; if (Math.abs(dx) + Math.abs(dy) > .5) moveItem(p, it, dx, dy, input.value); else input.focus() };
     }
     function itemKeys(event, p, it) {
-      if (inline) return;
-      if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); saveItem(p, it, ''); focusItem(p, it); help('Text deleted. Undo restores it.') }
+      if (inline || busy) return;
+      if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); deleteItem(p, it).then(() => focusItem(p, it)) }
       else if (ARROWS[event.key] && event.altKey) { event.preventDefault(); const step = event.shiftKey ? 10 : 1; moveItem(p, it, ARROWS[event.key][0] * step, ARROWS[event.key][1] * step) }
     }
     function offerFix(error) {
@@ -383,23 +383,41 @@ window.ShoshinEditor = (() => {
       const undo = el('button', {type: 'button'}, 'Undo last change'); undo.onclick = () => host.undoButton.click();
       fix.append(use, undo); fix.hidden = false;
     }
-    function convertToBox(p, it, text) {
+    async function engineRemoves(p, it) {
+      const trial = structuredClone(edits); if (!trial.has(p.n)) trial.set(p.n, new Map());
+      trial.get(p.n).set(it.index, {box: it.box, original: it.item.str, replacement: '', occurrence: it.occurrence, columnWidth: 0, paragraphFlow: false, anchor: {x: it.item.transform[4], y: it.item.transform[5]}});
+      try { await ShoshinText.replace(file, trial); return true } catch { return false }
+    }
+    function coverItem(p, it) {
+      // Exact block bounds plus a hairline, in PDF space, so the white-out hides the old glyphs and nothing else.
+      const b = it.box, pad = .002, [x1, y1] = toPdf(p, b.x - pad, b.y - pad), [x2, y2] = toPdf(p, b.x + b.w + pad, b.y + b.h + pad);
+      setEdit(p.n, it.index, null);
+      setEdit(p.n, newKey('w'), {kind: 'whiteout', x: Math.min(x1, x2), y: Math.max(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1)});
+    }
+    const COVERED = 'The original font cannot be changed here, so the old text is covered with white-out. It is still in the file underneath; use Redact a PDF to remove sensitive text.';
+    async function deleteItem(p, it) {
+      if (await engineRemoves(p, it)) { saveItem(p, it, ''); help('Text deleted. Undo restores it.') }
+      else { coverItem(p, it); host.select(null); commit(); help(COVERED) }
+    }
+    async function convertToBox(p, it, text) {
+      const removable = await engineRemoves(p, it);
       const edit = editOf(p.n, it.index), value = text ?? edit?.replacement ?? it.item.str;
       const family = /serif/i.test(it.family) && !/sans/i.test(it.family) ? 'Times' : /mono/i.test(it.family) ? 'Courier' : 'Helvetica';
       let bold = false, italic = false;
       try { const f = p.page.commonObjs.get(it.item.fontName); bold = !!(f.bold || f.black || /bold|black|heavy/i.test(f.name)); italic = !!(f.italic || /italic|oblique/i.test(f.name)) } catch {}
       const size = +it.size.toFixed(2), x = it.item.transform[4] + (edit?.offset?.dx || 0), y = it.item.transform[5] + (edit?.offset?.dy || 0) + size * ShoshinText.ASCENT[family];
       const width = Math.max(it.item.width, Math.min(p.vp.viewBox[2] - x - 24, measure({font: family, bold, italic}).widthOfTextAtSize(value, size) * 1.05 + 2));
-      setEdit(p.n, it.index, {box: it.box, original: it.item.str, replacement: '', occurrence: it.occurrence, columnWidth: 0, paragraphFlow: false, anchor: {x: it.item.transform[4], y: it.item.transform[5]}});
+      if (removable) setEdit(p.n, it.index, {box: it.box, original: it.item.str, replacement: '', occurrence: it.occurrence, columnWidth: 0, paragraphFlow: false, anchor: {x: it.item.transform[4], y: it.item.transform[5]}});
+      else coverItem(p, it);
       const key = newKey('n');
       setEdit(p.n, key, {kind: 'text', x, y, width, text: value, size, color: sampleColors(p, it).ink, font: family, bold, italic, align: 'left'});
       host.select(null); current = {page: p.n, key}; fix.hidden = true; commit();
-      help('Replaced with a text box in a standard font. It stays selectable; check the preview.');
+      help(removable ? 'Replaced with a text box in a standard font. It stays selectable; check the preview.' : 'Your text is now a standard-font text box. ' + COVERED);
     }
 
     /* ---------- new text boxes and white-out ---------- */
     function pagePointer(event, slot) {
-      if (mode === 'edit' || event.button || !slot.source || event.target.closest('.ew-box,.ew-whiteout,.ew-inline,.ew-grip')) return;
+      if (busy || mode === 'edit' || event.button || !slot.source || event.target.closest('.ew-box,.ew-whiteout,.ew-inline,.ew-grip')) return;
       const p = pages[slot.source - 1], rect = slot.el.getBoundingClientRect(), fx = (event.clientX - rect.left) / rect.width, fy = (event.clientY - rect.top) / rect.height;
       event.preventDefault();
       if (mode === 'text') { addBox(p, fx, fy); return }
@@ -439,7 +457,7 @@ window.ShoshinEditor = (() => {
       input.onpointerdown = event => event.stopPropagation();
       grow(); input.focus({preventScroll: true}); updateProps();
     }
-    const focusAddition = (p, key) => p.layer.querySelector(`[data-key="${key}"]`)?.focus({preventScroll: true});
+    const focusAddition = (p, key) => { lastFocus = {page: p.n, key}; p.layer.querySelector(`[data-key="${key}"]`)?.focus({preventScroll: true}) };
     function updateAddition(page, key, patch) {
       const a = editOf(page, key) || (inline?.draft && inline.key === key ? inline.draft : null); if (!a) return;
       Object.assign(a, patch);
@@ -448,7 +466,7 @@ window.ShoshinEditor = (() => {
       if (editOf(page, key)) commit(); else { refresh(); updateProps() }
     }
     function additionPointer(event, p, key) {
-      if (event.button || event.target.classList.contains('ew-inline')) return;
+      if (busy || event.button || event.target.classList.contains('ew-inline')) return;
       const a = editOf(p.n, key); if (!a) return;
       event.preventDefault(); event.stopPropagation();
       if (inline) closeInline(true);
@@ -522,23 +540,36 @@ window.ShoshinEditor = (() => {
       writeReplacement(p, it, replaceText(currentText(p, it), hit)); commit(); search(true);
       help('Replaced 1 match. Check the live preview.');
     }
+    let busy = false, generation = 0;
+    function setBusy(on) {
+      busy = on; wrap.classList.toggle('is-busy', on); wrap.setAttribute('aria-busy', String(on));
+      const panel = document.getElementById('textReplacement'); if (panel) panel.disabled = on;
+      findBar.querySelectorAll('button,input').forEach(c => { c.disabled = on });
+      if (!on) search(true);
+    }
     async function replaceAll() {
-      if (!hits.length) return;
+      if (!hits.length || busy) return;
+      setBusy(true);
+      try { await replaceAllNow() } finally { setBusy(false) }
+    }
+    async function replaceAllNow() {
       const byItem = new Map(); for (const h of hits) { const k = h.page + ':' + h.index; if (!byItem.has(k)) byItem.set(k, []); byItem.get(k).push(h) }
       const before = structuredClone(edits), needle = q.value, total = hits.length, f = file;
       const apply = list => { const p = pages[list[0].page - 1], it = p.items[list[0].index]; let text = currentText(p, it); for (const h of [...list].sort((a, b) => b.start - a.start)) text = replaceText(text, h); writeReplacement(p, it, text) };
       help(`Replacing ${total} matches…`);
       for (const list of byItem.values()) apply(list);
       let skipped = 0, reason = '';
-      try { await ShoshinText.replace(f, edits) } catch (first) {
+      const start = generation, changed = () => { if (generation === start && f === file) return false; restore(before); help('Replace all stopped because the document changed. Nothing was replaced.'); return true };
+      try { await ShoshinText.replace(f, edits); if (changed()) return } catch (first) {
+        if (changed()) return;
         // Retry one block at a time so a missing glyph or a collision does not block every other match.
         restore(before); reason = first.message;
         for (const list of byItem.values()) {
           const keep = structuredClone(edits); apply(list);
           try { await ShoshinText.replace(f, edits) } catch (error) { restore(keep); skipped += list.length; reason = error.message }
+          if (changed()) return;
         }
       }
-      if (f !== file) return;
       commit(); search(false);
       help(skipped ? `Replaced ${total - skipped} of ${total} matches for “${needle}”. ${skipped} skipped: ${reason}` : `Replaced ${total} match${total === 1 ? '' : 'es'} for “${needle}”.`);
     }
@@ -571,9 +602,10 @@ window.ShoshinEditor = (() => {
     toolbar.onclick = event => {
       const b = event.target.closest('button'); if (!b) return;
       if (b.dataset.mode) { if (inline) closeInline(true); setMode(b.dataset.mode); if (event.detail === 0 && b.dataset.mode !== 'edit') placeByKeyboard(b.dataset.mode); return }
-      ({find: () => findBar.hidden ? openFind() : closeFind(), undo: () => host.undoButton.click(), redo: () => host.redoButton.click(), prev: () => goPage(currentPage() - 1), next: () => goPage(currentPage() + 1), zoomin: () => stepZoom(1), zoomout: () => stepZoom(-1), fit: () => setZoom('fit')})[b.dataset.act]?.();
+      ({find: () => findBar.hidden ? openFind() : closeFind(), prev: () => goPage(currentPage() - 1), next: () => goPage(currentPage() + 1), zoomin: () => stepZoom(1), zoomout: () => stepZoom(-1), fit: () => setZoom('fit')})[b.dataset.act]?.();
     };
     pageInput.onchange = () => goPage(+pageInput.value);
+    toolbar.querySelector('.ew-zoomval').onchange = event => setZoom(clamp(+event.target.value || 100, 25, 400));
     function updateProps() {
       const sel = host.selection(), a = current && (editOf(current.page, current.key) || (inline?.draft && inline.key === current.key ? inline.draft : null));
       const label = text => el('strong', {className: 'ew-kind'}, text), tip = text => el('span', {className: 'ew-tip'}, text);
@@ -603,7 +635,7 @@ window.ShoshinEditor = (() => {
         const box = keepFocus(el('button', {type: 'button', title: 'Type this text in a standard font instead of the original font'}, 'Use a text box'));
         box.onclick = () => { if (!it) return; const text = inline && !inline.kind ? inline.input.value : currentText(p, it); if (inline) { inline.input.remove(); inline.grip?.remove(); inline = null } convertToBox(p, it, text) };
         const del = keepFocus(el('button', {type: 'button', className: 'ew-danger', title: 'Remove this text from the page'}, I.trash + '<span>Delete</span>'));
-        del.onclick = () => { if (inline) { inline.input.remove(); inline.grip?.remove(); inline = null } if (it) { saveItem(p, it, ''); help('Text deleted. Undo restores it.') } };
+        del.onclick = () => { if (inline) { inline.input.remove(); inline.grip?.remove(); inline = null } if (it) deleteItem(p, it) };
         props.append(label('Text'), tip(inline ? 'Enter saves · Esc cancels · drag ✥ to move' : 'Original font kept. Alt+arrows move · Delete removes'), para, box, del);
       } else {
         props.append(tip({edit: 'Click any text to edit it in place. Enter saves, Esc cancels.', text: 'Click on a page to place a text box.', whiteout: 'Drag over an area to cover it with white.'}[mode]));
@@ -615,15 +647,10 @@ window.ShoshinEditor = (() => {
       else if (event.key === 'Escape' && mode !== 'edit' && !inline) setMode('edit');
     });
     host.help.setAttribute('role', 'status');
-    // Undo/Redo mirror the document history buttons, which also cover text edits while this tool is open.
-    const mirror = () => { toolbar.querySelector('[data-act=undo]').disabled = host.undoButton.disabled; toolbar.querySelector('[data-act=redo]').disabled = host.redoButton.disabled };
-    for (const b of [host.undoButton, host.redoButton]) new MutationObserver(mirror).observe(b, {attributes: true, attributeFilter: ['disabled']});
-    mirror();
 
     return {
       open, close, schedulePreview,
-      refresh: () => { refresh(); updateProps() },
-      cancelInline: () => { if (inline) closeInline(false) }
+      refresh: () => { generation++; refresh(); updateProps() }
     };
   }
   return {create};
