@@ -30,6 +30,7 @@
   const toolSelect = byId('switch');
   let revisions=[],revisionIndex=-1,revisionReplay=false,applying=false,pendingResult=null;
   let textUndo=[new Map()],textUndoIndex=0;
+  let tabs=[],active=null,tabSeq=0,openInNewTab=false,recent=[],lastTool=null; // document tabs and tool switching, wired near the end
   const sameFiles=(a,b)=>a.length===b.length&&a.every((f,i)=>f===b[i]);
   function historyButtons(){
     byId('documentHistory').hidden=!files.length;
@@ -38,6 +39,7 @@
     byId('redoDocument').disabled=busy||!(editing&&textUndoIndex<textUndo.length-1||revisionIndex<revisions.length-1);
     byId('downloadCurrent').disabled=busy||files.length!==1;
     byId('revisionLabel').textContent=(revisions[revisionIndex]?.label||'Original document')+(dirty?' · Unapplied changes':'');
+    markActiveTab();
   }
   function trackSelection(){if(!revisionReplay&&!sameFiles(revisions[revisionIndex]?.files||[],files)){revisions=[{files:[...files],label:'Original document'}];revisionIndex=0}historyButtons()}
   function textCheckpoint(){textUndo=textUndo.slice(0,textUndoIndex+1);textUndo.push(structuredClone(textEdits));if(textUndo.length>80)textUndo.shift();textUndoIndex=textUndo.length-1;historyButtons()}
@@ -45,7 +47,7 @@
   function restoreRevision(index){if(busy||!confirmDiscard())return;const revision=revisions[index];if(!revision)return;dirty=false;revisionReplay=true;pick(definitions[2],false,true);revisionIndex=index;setFiles(revision.files);revisionReplay=false;setStatusKind('success');status.textContent=revision.label+' restored. Choose a tool to continue.';historyButtons()}
   byId('undoDocument').onclick=()=>{if(current[1]==='Edit PDF text'&&toolChosen&&textUndoIndex>0)restoreText(textUndoIndex-1);else restoreRevision(revisionIndex-1)};
   byId('redoDocument').onclick=()=>{if(current[1]==='Edit PDF text'&&toolChosen&&textUndoIndex<textUndo.length-1)restoreText(textUndoIndex+1);else restoreRevision(revisionIndex+1)};
-  byId('downloadCurrent').onclick=()=>{if(files.length===1)download(files[0],files[0].name)};
+  byId('downloadCurrent').onclick=()=>{if(files.length!==1)return;download(files[0],files[0].name);if(active){active.saved=revisionIndex;markActiveTab()}};
   document.addEventListener('keydown',event=>{if(!(event.ctrlKey||event.metaKey)||event.altKey||event.target.closest('input,textarea,select,[contenteditable="true"]'))return;const redo=event.key.toLowerCase()==='y'||event.key.toLowerCase()==='z'&&event.shiftKey,undo=event.key.toLowerCase()==='z'&&!event.shiftKey;if(undo||redo){const button=byId(redo?'redoDocument':'undoDocument');if(!button.disabled){event.preventDefault();button.click()}}});
   const originalTitle = byId('selectedTool').textContent, intro = byId('intro').textContent;
   const actions = {
@@ -92,6 +94,7 @@
     for(const d of catalogue) if(canKeep(d)) toolSelect.add(new Option(d[1],d[1]));
     toolSelect.value = toolChosen ? current[1] : '';
     document.querySelectorAll('.tool').forEach(el=>el.classList.toggle('active',toolChosen && el.dataset.name===current[1]));
+    workspaceChanged();
   }
   const pick = async (d, navigate = true, reset = false) => {
     if (busy) return;
@@ -184,7 +187,7 @@
       (files.length ? toolSelect : byId('choose')).focus({preventScroll:true});
     }
   };
-  byId('reset').onclick = () => pick(definitions[2],true,true);
+  byId('reset').onclick = () => active ? closeTab(active) : pick(definitions[2],true,true);
   byId('packShortcut').onclick = () => pick(definitions[0]);
   toolSelect.onchange = () => pick(definitions.find(d=>d[1]===toolSelect.value));
   const info = byId('info');
@@ -194,7 +197,7 @@
     info.showModal();
   }
   byId('privacy').onclick = () => explain('On-device processing','Shoshin reads files in this tab. The site downloads its tools and OCR language data, but does not upload your documents. Start over to clear the selection. Copies you download stay on your device.');
-  byId('help').onclick = () => explain('How it works','Open a PDF or image to preview it, or pick a tool first. Select a tool that fits your files, check its settings and save a copy. Edits save into your document automatically when you switch to a compatible tool. Apply to document saves immediately. Undo and Redo restore applied document versions. Download current saves the version shown; unapplied settings are saved only by the tool’s download action.');
+  byId('help').onclick = () => explain('How it works','Open a PDF or image to preview it, or pick a tool first. Select a tool that fits your files, check its settings and save a copy. Edits save into your document automatically when you switch to a compatible tool. Apply to document saves immediately. Undo and Redo restore applied document versions. Download current saves the version shown; unapplied settings are saved only by the tool’s download action. Open several documents as tabs; each keeps its own versions. Shortcuts: Ctrl+K find a tool, Ctrl+O open a file, Ctrl+Z and Ctrl+Y undo and redo, Ctrl+plus and Ctrl+minus zoom, Ctrl+0 fit width, left and right arrows change page in the preview.');
 
   // Each entry maps to the tool definition above.
   const groups = ['Forms','Convert','Organize','Organize','Optimize','Organize','Protect','Organize','Convert','Convert','Forms','Forms','Edit','Protect','Forms','Convert','Edit','Edit'];
@@ -490,6 +493,165 @@
     dirty=false;
     if(applyToDocument){if(!pendingResult)throw Error('This operation did not produce a document.');const {blob,name}=pendingResult,file=new File([blob],name,{type:blob.type});revisions=revisions.slice(0,revisionIndex+1);revisions.push({files:[file],label:current[1]+' applied'});if(revisions.length>20)revisions.shift();revisionIndex=revisions.length-1;const label=revisions[revisionIndex].label;setBusy(false);revisionReplay=true;pick(definitions[2],false,true);setFiles([file]);revisionReplay=false;setStatusKind('success');status.textContent=label+'. Choose another tool, undo, or download your current document.';historyButtons()}else{setStatusKind('success');status.textContent=done;exportedDraft=!!byId('applyDocument')}return true;
   }catch(e){setStatusKind('error');status.textContent=friendly(e);return false}finally{applying=false;pendingResult=null;setBusy(false);btn.disabled=false;btn.textContent=buttonText()}}
+  /* Workspace: document tabs, tool palette, recent tools, splitter and page-wide drop.
+     A tab keeps its files and version history. Leaving a tab saves pending edits with the same auto-save a tool switch uses. */
+  const store=(key,value)=>{try{value==null?localStorage.removeItem(key):localStorage.setItem(key,value)}catch{/* storage can be off; layout still works */}};
+  const stored=key=>{try{return localStorage.getItem(key)}catch{return null}};
+  const tabName=list=>!list.length?'No file':list.length===1?list[0].name:list.length+' files';
+  const unsaved=t=>t===active?dirty||revisionIndex>t.saved:t.revisionIndex>t.saved;
+  const syncUrl=()=>{const url=new URL(location.href);if(toolChosen)url.searchParams.set('tool',Object.keys(deepLinks).find(k=>deepLinks[k]===current[1]));else url.searchParams.delete('tool');history.replaceState(null,'',url)};
+  function markActiveTab(){const el=document.querySelector('.doc-tab.is-active');if(el&&active)el.classList.toggle('is-unsaved',unsaved(active))}
+  function renderTabs(){
+    if(files.length&&!active){active={id:++tabSeq,saved:0};tabs.push(active)}
+    byId('docTabs').hidden=!tabs.length||!files.length&&tabs.length<2;
+    byId('tabList').replaceChildren(...tabs.map(t=>{
+      const on=t===active,name=tabName(on?files:t.files),wrap=document.createElement('div'),tab=document.createElement('button'),close=document.createElement('button');
+      wrap.className='doc-tab'+(on?' is-active':'')+(unsaved(t)?' is-unsaved':'');
+      tab.type=close.type='button';tab.id='doc-tab-'+t.id;tab.setAttribute('role','tab');tab.setAttribute('aria-selected',String(on));tab.setAttribute('aria-controls','signatureWorkspace');tab.tabIndex=on?0:-1;tab.title=name;
+      tab.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v5h5"/></svg><span></span><i class="dot" aria-hidden="true"></i>';tab.querySelector('span').textContent=name;
+      tab.onclick=()=>switchTo(t);
+      close.className='close-tab';close.setAttribute('aria-label','Close '+name);close.title='Close';close.textContent='×';close.onclick=()=>closeTab(t);
+      wrap.append(tab,close);return wrap}));
+  }
+  byId('tabList').onkeydown=e=>{const all=[...byId('tabList').querySelectorAll('[role=tab]')],i=all.indexOf(document.activeElement);if(i<0)return;const to=e.key==='ArrowRight'?i+1:e.key==='ArrowLeft'?i-1:e.key==='Home'?0:e.key==='End'?all.length-1:null;if(to==null)return;e.preventDefault();all[(to+all.length)%all.length].focus()};
+  async function leaveTab(){ // false keeps the user on this tab
+    if(busy)return false;
+    const tool=toolChosen?current:null;
+    if(current[1]==='Edit PDF text'&&![...textEdits.values()].some(edits=>edits.size)){dirty=false;exportedDraft=false}
+    if(tool&&(dirty||exportedDraft)&&byId('applyDocument')){if(!await process(true))return false}
+    else if(!confirmDiscard())return false;
+    dirty=false;exportedDraft=false;
+    if(active)Object.assign(active,{files:[...files],revisions,revisionIndex,tool});
+    return true;
+  }
+  async function enterTab(t){
+    active=t;revisionReplay=true;
+    try{await pick(definitions[2],false,true);revisions=t.revisions;revisionIndex=t.revisionIndex;if(t.tool)await pick(t.tool,false);if(t.files.length)setFiles(t.files)}
+    finally{revisionReplay=false}
+    historyButtons();renderTabs();syncUrl();byId('doc-tab-'+t.id)?.focus({preventScroll:true});
+  }
+  async function switchTo(t){if(t!==active&&await leaveTab())await enterTab(t)}
+  async function openInTab(list){
+    if(!list.length||busy)return;
+    if(!files.length)return setFiles(list);
+    const tool=toolChosen?current:null;
+    if(!await leaveTab())return;
+    active={id:++tabSeq,saved:0};tabs.push(active);
+    await pick(definitions[2],false,true);
+    if(tool&&list.every(f=>fitsTool(f,tool))&&(list.length===1||tool[4]==='multiple'))await pick(tool,false);
+    setFiles(list);renderTabs();syncUrl();
+  }
+  async function closeTab(t){
+    if(busy)return;
+    const name=tabName(t===active?files:t.files);
+    if(unsaved(t)&&!confirm('Close '+name+'? Changes in this tab have not been downloaded and will be lost.'))return;
+    const i=tabs.indexOf(t);
+    if(t!==active){tabs.splice(i,1);return renderTabs()}
+    dirty=false;exportedDraft=false;
+    tabs.splice(i,1);active=null;
+    const next=tabs[Math.min(i,tabs.length-1)];
+    if(next)return enterTab(next);
+    await pick(definitions[2],true,true);tabs=[];renderTabs();
+  }
+  function restoreInput(){openInNewTab=false;input.multiple=!toolChosen||current[4]==='multiple';input.accept=toolInputAccept(toolChosen?current:definitions[0])}
+  function openPicker(){if(busy)return;openInNewTab=!!files.length;if(openInNewTab){input.multiple=true;input.accept=toolInputAccept(definitions[0])}input.click()}
+  input.onchange=()=>{const list=[...input.files],fresh=openInNewTab;input.value='';restoreInput();fresh?openInTab(list):setFiles(list)};
+  input.addEventListener('cancel',restoreInput);
+  byId('choose').onclick=e=>{e.stopPropagation();openInNewTab=false;input.click()};
+  byId('newTab').onclick=openPicker;
+
+  // Recent tools sit under the tool selector so a second or third tool on the same document is one click away.
+  try{recent=JSON.parse(stored('shoshin.recentTools'))||[]}catch{recent=[]}
+  function renderRecent(){
+    const items=recent.map(n=>definitions.find(d=>d[1]===n)).filter(d=>d&&!(toolChosen&&d===current)&&canKeep(d)).slice(0,4),box=byId('recentTools');
+    box.hidden=!items.length||!files.length;
+    box.replaceChildren(...items.map(d=>{const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=d[1];b.onclick=()=>pick(d);return b}));
+  }
+  function workspaceChanged(){
+    if(toolChosen&&current!==lastTool){recent=[current[1],...recent.filter(n=>n!==current[1])].slice(0,6);store('shoshin.recentTools',JSON.stringify(recent));setCollapsed(false)}
+    lastTool=toolChosen?current:null;
+    renderRecent();renderTabs();setSide(sideWidth);
+  }
+
+  // Command palette: every tool, open documents and file actions.
+  const palette=byId('palette'),paletteSearch=byId('paletteSearch'),paletteList=byId('paletteList');
+  let paletteItems=[],paletteAt=0;
+  function paletteEntries(){
+    const words=paletteSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean),match=text=>words.every(w=>text.includes(w)),out=[];
+    const tools=catalogue.filter(d=>match(grid.querySelector(`.tool[data-name="${d[1]}"]`).dataset.search));
+    for(const d of [...tools.filter(d=>canKeep(d)),...tools.filter(d=>!canKeep(d))])out.push({label:d[1],hint:files.length&&!canKeep(d)?'Needs different files':toolChosen&&d===current?'Current tool':d[2],icon:paths[definitions.indexOf(d)],run:()=>pick(d)});
+    for(const t of tabs)if(t!==active&&match(('switch document tab '+tabName(t.files)).toLowerCase()))out.push({label:'Switch to '+tabName(t.files),hint:'Open document',icon:'M5 3h9l5 5v13H5zM14 3v5h5',run:()=>switchTo(t)});
+    if(match('open file add document new tab upload'))out.push({label:files.length?'Open another document':'Open a file',hint:'Ctrl+O',icon:'M12 5v14M5 12h14',run:openPicker});
+    if(files.length===1&&match('download current save'))out.push({label:'Download current',hint:'Save the version shown',icon:'M12 3v13m-5-5 5 5 5-5M4 21h16',run:()=>byId('downloadCurrent').click()});
+    return out;
+  }
+  function renderPalette(){
+    paletteItems=paletteEntries();paletteAt=Math.min(paletteAt,Math.max(0,paletteItems.length-1));
+    paletteList.replaceChildren(...paletteItems.map((item,i)=>{const li=document.createElement('li');li.id='palette-'+i;li.setAttribute('role','option');li.setAttribute('aria-selected',String(i===paletteAt));li.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+item.icon+'"/></svg><span><b></b><small></small></span>';li.querySelector('b').textContent=item.label;li.querySelector('small').textContent=item.hint;li.onclick=()=>runPalette(i);li.onpointermove=()=>{if(paletteAt!==i){paletteAt=i;markPalette()}};return li}));
+    if(!paletteItems.length){const li=document.createElement('li');li.className='palette-empty';li.textContent='No tools match.';paletteList.append(li)}
+    markPalette();
+  }
+  function markPalette(){paletteList.querySelectorAll('[role=option]').forEach((li,i)=>li.setAttribute('aria-selected',String(i===paletteAt)));const on=byId('palette-'+paletteAt);if(on){paletteSearch.setAttribute('aria-activedescendant',on.id);on.scrollIntoView({block:'nearest'})}else paletteSearch.removeAttribute('aria-activedescendant')}
+  function runPalette(i){const item=paletteItems[i];if(!item)return;palette.close();item.run()}
+  function openPalette(){if(busy||palette.open)return;info.open&&info.close();paletteSearch.value='';paletteAt=0;renderPalette();palette.showModal();paletteSearch.focus()}
+  paletteSearch.oninput=()=>{paletteAt=0;renderPalette()};
+  paletteSearch.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const n=paletteItems.length;if(n){paletteAt=(paletteAt+(e.key==='ArrowDown'?1:-1)+n)%n;markPalette()}}else if(e.key==='Enter'){e.preventDefault();runPalette(paletteAt)}};
+  palette.onclick=e=>{if(e.target===palette)palette.close()}; // a click on the backdrop
+  byId('openPalette').onclick=openPalette;
+  document.addEventListener('keydown',e=>{
+    if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey)return;
+    const key=e.key.toLowerCase();
+    if(key==='k'){e.preventDefault();palette.open?palette.close():openPalette()}
+    else if(key==='o'){e.preventDefault();openPicker()}
+  });
+
+  // Splitter between the document and the tool panel. Width is remembered; collapse is per visit.
+  const splitter=byId('splitter'),SIDE='shoshin.sideWidth';
+  let sideWidth=+stored(SIDE)||340;
+  function setSide(px,save){
+    const room=signWorkspace.clientWidth,max=room?Math.max(260,Math.min(640,room-380)):640; // hidden workspace has no width yet
+    sideWidth=Math.round(Math.min(max,Math.max(260,px)));
+    signWorkspace.style.setProperty('--side',sideWidth+'px');
+    splitter.setAttribute('aria-valuemin','260');splitter.setAttribute('aria-valuemax',String(max));splitter.setAttribute('aria-valuenow',String(sideWidth));splitter.setAttribute('aria-valuetext','Tool panel '+sideWidth+' pixels wide');
+    if(save)store(SIDE,sideWidth);
+  }
+  function setCollapsed(on){
+    signWorkspace.classList.toggle('side-collapsed',on);
+    const toggle=byId('sideToggle');toggle.setAttribute('aria-expanded',String(!on));toggle.querySelector('span').textContent=on?'Show panel':'Hide panel';
+  }
+  byId('sideToggle').onclick=()=>setCollapsed(!signWorkspace.classList.contains('side-collapsed'));
+  splitter.onpointerdown=e=>{
+    if(e.button)return;
+    e.preventDefault();splitter.setPointerCapture(e.pointerId);signWorkspace.classList.add('is-resizing');
+    const right=signWorkspace.getBoundingClientRect().right,half=splitter.offsetWidth/2;
+    splitter.onpointermove=m=>setSide(right-m.clientX-half);
+    splitter.onpointerup=splitter.onpointercancel=()=>{splitter.onpointermove=splitter.onpointerup=null;signWorkspace.classList.remove('is-resizing');setSide(sideWidth,true)};
+  };
+  splitter.onkeydown=e=>{
+    const by=e.shiftKey?80:24,to={ArrowLeft:sideWidth+by,ArrowRight:sideWidth-by,Home:260,End:9999}[e.key];
+    if(e.key==='Enter'){e.preventDefault();setCollapsed(true);byId('sideToggle').focus();return}
+    if(to==null)return;
+    e.preventDefault();setSide(to,true);
+  };
+  addEventListener('resize',()=>setSide(sideWidth));
+  setSide(sideWidth);
+
+  // Files can be dropped anywhere. The file bar keeps its meaning (add to or replace the selection); elsewhere opens a new tab.
+  const overlay=byId('dropOverlay'),overlayText=byId('dropOverlayText');
+  let dragDepth=0;
+  const carriesFiles=e=>[...(e.dataTransfer?.types||[])].includes('Files');
+  const ownInput=e=>e.target.closest?.('input[type=file]');
+  const dropMeaning=e=>e.target.closest?.('#drop')?(files.length&&input.multiple?'Drop to add to this selection':files.length?'Drop to replace this file':'Drop to open'):files.length?'Drop to open in a new tab':'Drop to open';
+  addEventListener('dragenter',e=>{if(!carriesFiles(e)||busy)return;dragDepth++;overlay.hidden=false;overlayText.textContent=dropMeaning(e)});
+  addEventListener('dragleave',e=>{if(carriesFiles(e)&&--dragDepth<=0){dragDepth=0;overlay.hidden=true}});
+  addEventListener('dragover',e=>{if(!carriesFiles(e)||ownInput(e))return;e.preventDefault();if(!busy)overlayText.textContent=dropMeaning(e)});
+  addEventListener('drop',e=>{
+    if(!carriesFiles(e))return;
+    dragDepth=0;overlay.hidden=true;
+    if(ownInput(e))return;
+    e.preventDefault();
+    if(!busy&&!e.target.closest?.('#drop'))openInTab([...e.dataTransfer.files]);
+  });
   if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{/* the site still works online */});
   if(requested&&deepLinks[requested]){const target=definitions.find(d=>d[1]===deepLinks[requested]);if(target)pick(target,false)}
 })();

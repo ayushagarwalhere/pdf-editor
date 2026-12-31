@@ -21,6 +21,7 @@
  <div class="wrap">
   <div class="heading"><h1 id="selectedTool">Your PDF workspace</h1><button id="reset" type="button" hidden>Start over</button></div>
   <p id="intro">Edit, organize and convert PDFs and images for free, right in your browser.</p>
+  <div id="docTabs" hidden><div id="tabList" role="tablist" aria-label="Open documents"></div><button id="newTab" type="button" aria-label="Open another document" title="Open another document (Ctrl+O)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Open</span></button></div>
   <div id="drop" role="button" tabindex="0" aria-label="Choose PDF or image files">
    <svg class="plane" viewBox="0 0 200 140" aria-hidden="true">
     <path d="M2 110Q47 74 73 100C97 128 38 131 65 94Q80 73 120 66" stroke="#989cef" stroke-dasharray="5 6"/>
@@ -39,19 +40,21 @@
    <span id="revisionLabel" aria-live="polite">Original document</span><button id="downloadCurrent" type="button">Download current</button>
   </div>
   <div id="signatureWorkspace">
-   <div class="side">
-    <div id="switchLabel" hidden><label for="switch">Tool</label><select id="switch"></select><a href="#controls" class="jump">Settings ↓</a></div>
+   <div class="side" id="sidePanel">
+    <div id="switchLabel" hidden><label for="switch">Tool</label><select id="switch"></select><button id="openPalette" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K" title="Find a tool (Ctrl+K)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span>Find a tool</span><kbd>Ctrl K</kbd></button><a href="#controls" class="jump">Settings ↓</a><div id="recentTools" role="group" aria-label="Recent tools" hidden></div></div>
     <div class="settings"><div id="controls" tabindex="-1"></div>
     <section id="changeSummary" hidden><strong>What changes</strong><p id="changeText"></p></section></div>
    </div>
+   <div id="splitter" role="separator" aria-orientation="vertical" aria-label="Resize tool panel" aria-controls="sidePanel" tabindex="0"></div>
    <section id="reader" aria-label="Original file preview" hidden>
     <div class="toolbar">
       <strong id="previewTitle">Original</strong><select id="sourceFile" aria-label="Preview file"></select>
-      <div id="pages"><button id="prev" aria-label="Previous page">‹</button><span id="position" aria-live="polite"></span><button id="next" aria-label="Next page">›</button></div>
-      <button id="zoom">Zoom in</button>
+      <div id="pages"><button id="prev" type="button" aria-label="Previous page" title="Previous page (←)">‹</button><span id="position"><input id="pageJump" type="number" min="1" value="1" inputmode="numeric" aria-label="Page number"><span id="pageCount"></span></span><button id="next" type="button" aria-label="Next page" title="Next page (→)">›</button></div>
+      <div id="zoomTools"><button id="zoomOut" type="button" aria-label="Zoom out" title="Zoom out (Ctrl −)">−</button><output id="zoomLevel" aria-live="polite" aria-label="Zoom level">100%</output><button id="zoomIn" type="button" aria-label="Zoom in" title="Zoom in (Ctrl +)">+</button><button id="zoom" type="button" aria-pressed="true" title="Fit width (Ctrl 0)">Fit width</button></div>
+      <button id="sideToggle" type="button" aria-controls="sidePanel" aria-expanded="true" title="Hide or show the tool panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM15 4v16"/></svg><span>Hide panel</span></button>
     </div>
     <p id="previewNote" role="status"></p>
-    <div id="paper"></div>
+    <div id="paper" tabindex="0" aria-label="Document pages. Use arrow keys to scroll, left and right for pages."></div>
    </section>
    <div class="sign-preview" id="signPreview"><p class="sign-help">Click on the PDF to place your signature. Click again to move it.</p><div class="sign-stage" id="signStage"><canvas id="signCanvas"></canvas><img id="signatureMarker" class="signature-marker" alt="Signature placement preview"><span id="signatureTextMarker" class="signature-text-marker"></span></div></div>
   </div>
@@ -70,6 +73,8 @@
  <details><summary>Tool guides</summary><nav class="seo-links" aria-label="PDF and image tools"><a href="/exam-form-pack/">Exam form pack</a><a href="/scan-to-pdf/">Scan to PDF</a><a href="/fill-pdf-form/">Fill PDF form</a><a href="/merge-pdf/">Merge PDF</a><a href="/unlock-pdf/">Unlock PDF</a><a href="/compress-pdf/">Compress PDF</a><a href="/split-pdf/">Split PDF</a><a href="/remove-pdf-pages/">Remove PDF pages</a><a href="/organize-pdf/">Organize PDF</a><a href="/sign-pdf/">Sign PDF</a><a href="/redact-pdf/">Redact PDF</a><a href="/ocr-pdf/">OCR scanned PDF</a><a href="/passport-photo-resizer/">Passport photo resizer</a><a href="/heic-to-jpg/">HEIC to JPG</a><a href="/images-to-pdf/">Images to PDF</a><a href="/pdf-to-images/">PDF to images</a><a href="/compare-pdfs/">Compare PDFs</a></nav></details>
  <span>© 2026 Shoshin</span>
 </footer>
+<dialog id="palette" aria-label="Find a tool or action"><input id="paletteSearch" type="search" role="combobox" aria-expanded="true" aria-controls="paletteList" aria-autocomplete="list" placeholder="Search tools and open documents" autocomplete="off"><ul id="paletteList" role="listbox" aria-label="Results"></ul><p class="palette-hint"><kbd>↑</kbd><kbd>↓</kbd> to move · <kbd>Enter</kbd> to open · <kbd>Esc</kbd> to close</p></dialog>
+<div id="dropOverlay" hidden aria-hidden="true"><p><strong id="dropOverlayText">Drop to open</strong><span>Files stay on your device</span></p></div>
 <dialog id="info"><form method="dialog"><button aria-label="Close">×</button></form><h2></h2><p></p></dialog>
 <script src="/vendor/cantoo-pdf-lib-2.11.1/pdf-lib.min.js" defer></script><script src="/vendor/pdfjs-3.11.174/pdf.min.js" defer></script><script src="forms.js?v=20261219-offline-v1" defer></script><script src="imaging.js?v=20261219-offline-v1" defer></script><script src="/preview.js" defer></script><script src="/paragraph-flow.js" defer></script><script src="/text-engine.js" defer></script><script src="/app.js" defer></script>
 </body></html>
