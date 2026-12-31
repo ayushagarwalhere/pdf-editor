@@ -212,14 +212,23 @@ body:not(.has-file) .mobilePrivacy{display:block;font-size:13px;color:#27675d;ma
 #splitter:hover::after,.is-resizing #splitter::after,#splitter:focus-visible::after{background:var(--blue)}
 #splitter:focus-visible{outline-offset:-2px}
 .is-resizing{cursor:col-resize;user-select:none}
-.is-resizing #paper{pointer-events:none}
+.is-resizing :is(#paper,#toolPages){pointer-events:none}
 .has-file #signatureWorkspace.side-collapsed{grid-template-columns:minmax(0,1fr)}
 .side-collapsed>.side,.side-collapsed>#splitter{display:none!important}
-#paper{max-height:none;contain:size;flex:1 1 auto;min-height:min(74svh,980px);padding:16px;scrollbar-gutter:stable;position:relative;outline-offset:-3px}
+#paper,#toolPages{max-height:none;contain:size;overflow:auto;background:#e3e7f2;flex:1 1 auto;min-height:min(74svh,980px);padding:16px;scrollbar-gutter:stable;position:relative;outline-offset:-3px}
 #paper:empty{display:block;min-height:0;padding:0;flex:0}
 .pdf-page{position:relative;margin:0 auto 16px;background:white;box-shadow:0 1px 3px #19305424,0 6px 18px #1930540f}
 .pdf-page:last-child{margin-bottom:0}
 .pdf-page canvas{display:block;width:100%;height:100%}
+.pdf-page .page-detail{position:absolute;display:block}
+.page-layer{position:absolute;inset:0}
+.redact-layer{cursor:crosshair;touch-action:none}
+.redact-box{position:absolute;background:#090909;cursor:pointer}
+.redact-box.is-drawing{background:#0909098c;outline:1px dashed #fff;cursor:crosshair}
+.page-layer .signature-marker{max-width:none;max-height:none;width:28%}
+.page-layer .signature-text-marker{font-size:calc(var(--scale,1)*22px)}
+.has-file #signatureWorkspace>.sign-preview:has(#toolPages:not([hidden])){align-self:stretch;display:flex;flex-direction:column}
+#toast{position:fixed;left:0;right:0;margin:auto;width:fit-content;bottom:24px;z-index:30;max-width:min(520px,92vw);padding:10px 16px;border-radius:10px;background:var(--ink);color:white;font-size:14px;box-shadow:0 10px 30px #0a133740}
 .pdf-page.is-error::after{content:"This page could not be shown";position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:14px}
 .toolbar{flex-wrap:wrap;border-bottom:1px solid var(--line);min-height:52px}
 #pages,#zoomTools{display:flex;align-items:center;gap:2px}
@@ -272,7 +281,7 @@ body:not(.has-file) .mobilePrivacy{display:block;font-size:13px;color:#27675d;ma
 #dropOverlay span{color:var(--muted);font-size:14px}
 @media(max-width:960px){
  #splitter,#sideToggle{display:none!important}
- #paper{min-height:min(68svh,760px);padding:10px}
+ #paper,#toolPages{min-height:min(68svh,760px);padding:10px}
  .pdf-page{margin-bottom:10px}
  .has-file #signatureWorkspace.side-collapsed .side{display:contents!important}
  .side,#reader,.sign-preview{grid-column:auto;grid-row:auto}

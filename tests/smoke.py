@@ -290,7 +290,7 @@ def main():
             page.wait_for_selector(".process", state="attached")
             page.evaluate("document.querySelector('#preloader')?.remove()")  # ambient.js normally hides it
             page.set_input_files("#file", FX / name)
-            page.wait_for_function("/fields|write/.test(document.querySelector('.sign-help').textContent) && document.querySelector('#signCanvas').width > 0 && document.querySelector('#signStage > div')")
+            page.wait_for_function("/fields|write/.test(document.querySelector('.sign-help').textContent) && document.querySelector('#toolPages canvas') && document.querySelector('#toolPages .page-layer')")
 
         def finish():
             with page.expect_download() as download:
@@ -302,7 +302,7 @@ def main():
             return sum(v < 120 for v in pix.samples)
 
         open_form("form.pdf")
-        field = lambda name: f"#signStage [title='{name}']"
+        field = lambda name: f"#toolPages [title='{name}']"
         page.focus(field("name"))
         page.set_viewport_size({"width": 1280, "height": 400})  # like a phone keyboard opening
         page.wait_for_timeout(500)
@@ -339,10 +339,10 @@ def main():
         for name in ("text.pdf", "turned.pdf"):
             open_form(name)
             assert "no form fields" in page.inner_text(".sign-help")
-            box = page.locator("#signStage > div").bounding_box()
-            page.locator("#signStage > div").click(position={"x": box["width"] * .5, "y": 150})
+            box = page.locator("#toolPages .page-layer[data-page='1']").bounding_box()
+            page.locator("#toolPages .page-layer[data-page='1']").click(position={"x": box["width"] * .5, "y": 150})
             page.keyboard.type("Typed here")
-            page.locator("#signStage > div").click(position={"x": box["width"] * .5, "y": 220})
+            page.locator("#toolPages .page-layer[data-page='1']").click(position={"x": box["width"] * .5, "y": 220})
             page.keyboard.type("₹ आशा")
             out = finish()
             hit = out[0].search_for("Typed here")
@@ -351,7 +351,7 @@ def main():
             unit = out[0].rect.width / box["width"]
             assert abs(spot.x0 - out[0].rect.width / 2) < 3 and abs((spot.y0 + spot.y1) / 2 - 150 * unit) < 5 and spot.width > spot.height, (name, spot, 150 * unit)
             assert len(out[0].get_images()) == 1
-        assert "click the page" in run("fill", "text.pdf", wait="#signStage > div")[1]
+        assert "click the page" in run("fill", "text.pdf", wait="#toolPages .page-layer")[1]
         page.goto(url + "?tool=fill")
         page.wait_for_selector(".process", state="attached")
         page.set_input_files("#file", FX / "locked.pdf")
@@ -397,7 +397,7 @@ def main():
         with page.expect_download() as current_download:
             page.click("#downloadCurrent")
         assert len(pymupdf.open("pdf", pathlib.Path(current_download.value.path()).read_bytes())) == 2
-        page.wait_for_selector("#signCanvas")
+        page.wait_for_selector("#toolPages canvas")
         page.fill("#signature", "Workspace signature")
         page.select_option("#switch", "Extract PDF text")
         page.wait_for_selector("#revisionLabel:has-text('Add a signature applied')")
