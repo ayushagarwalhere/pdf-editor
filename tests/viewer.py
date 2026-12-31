@@ -19,9 +19,38 @@ def make(name, pages):
     doc.save(FX / name)
 
 
+SHARP = """(sel => { const sc = document.querySelector(sel), v = sc.getBoundingClientRect(), mid = v.top + Math.min(v.height, innerHeight - v.top) / 2;
+  const slot = [...sc.querySelectorAll('.pdf-page')].find(s => { const r = s.getBoundingClientRect(); return r.top <= mid && r.bottom >= mid });
+  if (!slot) return 'no page in view';
+  const detail = slot.querySelector('.page-detail'), c = detail || slot.querySelector('.page-bitmap');
+  if (!c) return 'no canvas';
+  const r = c.getBoundingClientRect(), s = slot.getBoundingClientRect();
+  if (Math.abs(c.width - r.width * devicePixelRatio) > 3) return [c.width, r.width * devicePixelRatio];
+  if (detail && (r.left > Math.max(v.left, s.left) + 1 || r.top > Math.max(v.top, s.top) + 1 || r.right < Math.min(v.right, s.right) - 1 || r.bottom < Math.min(v.bottom, s.bottom) - 1)) return 'detail misses the view';
+  return true })"""
+
+
+def wait_sharp(page, sel="#paper"):
+    page.wait_for_function(f"{SHARP}('{sel}') === true", timeout=15000)
+
+
+def download(page, selector):
+    with page.expect_download() as d:
+        page.eval_on_selector(selector, "e => e.click()")
+    return d.value
+
+
 def main():
     make("long.pdf", 12)
     make("short.pdf", 2)
+    rotated = pymupdf.open(FX / "long.pdf")
+    rotated[2].set_rotation(90)
+    rotated.save(FX / "rotated.pdf")
+    form = pymupdf.open(FX / "long.pdf")
+    widget = pymupdf.Widget()
+    widget.field_type, widget.field_name, widget.rect = pymupdf.PDF_WIDGET_TYPE_TEXT, "third", pymupdf.Rect(72, 200, 300, 222)
+    form[2].add_widget(widget)
+    form.save(FX / "form3.pdf")
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/"
@@ -94,6 +123,14 @@ def main():
         page.click("#applyDocument")
         page.wait_for_selector("#revisionLabel:has-text('Split PDF applied')")
         page.wait_for_function("document.querySelector('#pageCount')?.textContent === '/ 3'")
+        assert page.inner_text(".doc-tab.is-active [role=tab]") == "long (edited).pdf"
+        assert download(page, "#downloadCurrent").suggested_filename == "long-edited.pdf"
+        # Settings typed but not applied stay a draft in this tab instead of being applied on leaving.
+        page.keyboard.press("Control+k")
+        page.fill("#paletteSearch", "remove")
+        page.keyboard.press("Enter")
+        page.wait_for_selector("#range")
+        page.fill("#range", "1")
         with page.expect_file_chooser() as chooser:
             page.click("#newTab")
         chooser.value.set_files(FX / "short.pdf")
@@ -105,22 +142,101 @@ def main():
 
         # Back to the first tab: its applied version and history are still there.
         page.click(".doc-tab:not(.is-active) [role=tab]")
-        page.wait_for_function("document.querySelector('#pageCount')?.textContent === '/ 3'")
-        assert "Split PDF applied" in page.inner_text("#revisionLabel")
+        page.wait_for_selector("#range")
+        assert page.input_value("#range") == "1" and page.inner_text("#selectedTool") == "Remove pages"
+        assert "Split PDF applied" in page.inner_text("#revisionLabel") and "Unapplied" in page.inner_text("#revisionLabel")
         assert not page.locator("#undoDocument").is_disabled()
         page.click("#undoDocument")
         page.wait_for_function("document.querySelector('#pageCount')?.textContent === '/ 12'")
+        page.keyboard.press("Control+k")
+        page.fill("#paletteSearch", "xyz")
+        page.keyboard.press("Escape")
+        assert not page.locator("#palette[open]").count()
         page.click(".doc-tab:not(.is-active) [role=tab]")
         page.wait_for_function("document.querySelector('#pageCount')?.textContent === '/ 2'")
         page.click(".doc-tab.is-active .close-tab")
         page.wait_for_function("document.querySelectorAll('.doc-tab').length === 1")
         page.wait_for_function("document.querySelector('#pageCount')?.textContent === '/ 12'")
 
+        # Deep zoom stays sharp: the visible part is redrawn at full resolution once a page passes the canvas cap.
+        for dpr in (2, 3):
+            ctx = browser.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=dpr, service_workers="block")
+            z = ctx.new_page()
+            z.route("**/ambient.js*", lambda r: r.abort())
+            z.on("pageerror", lambda e: errors.append(str(e)))
+            z.goto(url)
+            z.wait_for_selector(".tool", state="attached")
+            z.set_input_files("#file", FX / "long.pdf")
+            z.wait_for_selector("#paper canvas")
+            wait_sharp(z)
+            seen = []
+            while z.is_enabled("#zoomIn") and (not seen or seen[-1] < 420):
+                z.click("#zoomIn")
+                z.wait_for_timeout(50)
+                seen.append(int(z.inner_text("#zoomLevel").rstrip("%")))
+                wait_sharp(z)
+                z.eval_on_selector("#paper", "e => e.scrollBy(e.clientWidth / 3, 400)")
+                wait_sharp(z)
+            assert seen and seen[-1] >= 400, seen
+            ctx.close()
+
         # Phone: no splitter, no horizontal overflow, pages still fit the screen.
         page.set_viewport_size({"width": 390, "height": 844})
         assert page.locator("#splitter").is_hidden()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "Workspace overflows on a phone"
         page.wait_for_function(sharp)
+
+        # Signature, Fill PDF form and Redact: every page in one scroll, sharp, placed on page 3.
+        def tool_page(tool, name, dpr=2):
+            ctx = browser.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=dpr, service_workers="block")
+            t = ctx.new_page()
+            t.route("**/ambient.js*", lambda r: r.abort())
+            t.on("pageerror", lambda e: errors.append(str(e)))
+            t.goto(url + "?tool=" + tool)
+            t.wait_for_selector(".process", state="attached")
+            t.set_input_files("#file", FX / name)
+            t.wait_for_selector("#toolPages .page-layer[data-page='3']", state="attached")
+            assert t.locator("#toolPages .pdf-page").count() == 12
+            wait_sharp(t, "#toolPages")
+            return t
+
+        for name in ("long.pdf", "rotated.pdf"):
+            t = tool_page("signature", name)
+            t.fill("#signature", "Asha Third")
+            layer = t.locator("#toolPages .page-layer[data-page='3']")
+            layer.evaluate("e => e.scrollIntoView({block: 'start'})")
+            box = layer.bounding_box()
+            layer.click(position={"x": box["width"] * .3, "y": box["height"] * .4})
+            assert t.input_value("#signaturePage") == "3"
+            assert t.eval_on_selector("#signatureTextMarker", "e => e.closest('.pdf-page').dataset.page") == "3"
+            out = pymupdf.open("pdf", pathlib.Path(download(t, ".process").path()).read_bytes())
+            hit = out[2].search_for("Asha Third")
+            assert len(hit) == 1 and not out[0].search_for("Asha Third"), (name, out[2].get_text())
+            spot = hit[0] * out[2].rotation_matrix
+            shown = out[2].rect  # the page as displayed, after rotation
+            assert abs((spot.x0 + spot.x1) / 2 - shown.width * .3) < 4 and abs((spot.y0 + spot.y1) / 2 - shown.height * .4) < 4, (name, spot, shown)
+            assert spot.width > spot.height, (name, "signature is not upright", spot)
+            t.context.close()
+
+        t = tool_page("fill", "form3.pdf")
+        t.locator("#toolPages .page-layer[data-page='3'] [title='third']").fill("on page three")
+        out = pymupdf.open("pdf", pathlib.Path(download(t, ".process").path()).read_bytes())
+        assert {w.field_name: w.field_value for w in out[2].widgets()}["third"] == "on page three"
+        t.context.close()
+
+        t = tool_page("redact", "long.pdf")
+        layer = t.locator("#toolPages .page-layer[data-page='3']")
+        layer.evaluate("e => e.scrollIntoView({block: 'start'})")
+        box = layer.bounding_box()
+        t.mouse.move(box["x"] + box["width"] * .1, box["y"] + box["height"] * .1)
+        t.mouse.down()
+        t.mouse.move(box["x"] + box["width"] * .5, box["y"] + box["height"] * .2, steps=4)
+        t.mouse.up()
+        assert t.locator("#toolPages .page-layer[data-page='3'] .redact-box").count() == 1
+        out = pymupdf.open("pdf", pathlib.Path(download(t, ".process").path()).read_bytes())
+        dark = lambda n: sum(v < 60 for v in out[n].get_pixmap(dpi=36, colorspace=pymupdf.csGRAY).samples)
+        assert dark(2) > 200 and dark(0) < 50, (dark(2), dark(0))
+        t.context.close()
 
         assert not errors, errors
         browser.close()
