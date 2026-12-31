@@ -1,7 +1,9 @@
 /* Surgical PDF text replacement: only changed text operands are rewritten.
    Unsupported encodings/runs fail explicitly; no page rasterization or font substitution. */
 window.ShoshinText = (() => {
-  const {PDFName,PDFArray,PDFDict,PDFRawStream,decodePDFRawStream,parseToUnicode,StandardFontEmbedder,StandardFonts}=PDFLib;
+  // pdf-lib is read on first use, so a failed vendor load surfaces as the app's Retry message instead of a load-time error.
+  let PDFName,PDFArray,PDFDict,PDFRawStream,decodePDFRawStream,parseToUnicode,StandardFontEmbedder,StandardFonts;
+  const loadLib=()=>{if(!PDFName)({PDFName,PDFArray,PDFDict,PDFRawStream,decodePDFRawStream,parseToUnicode,StandardFontEmbedder,StandardFonts}=PDFLib)};
   const name=s=>PDFName.of(s), hex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
   function tokens(data){
     const text=Array.from(data,b=>String.fromCharCode(b)).join(''),out=[];let i=0;
@@ -81,7 +83,15 @@ window.ShoshinText = (() => {
       const size=Math.max(1,+e.size||12),hexColor=/^#[\da-f]{6}$/i.test(e.color||'')?e.color:'#000000',color=PDFLib.rgb(...[1,3,5].map(i=>parseInt(hexColor.slice(i,i+2),16)/255));
       wrapText(font,e.text,size,Math.max(size,e.width)).forEach((line,i)=>{const w=font.widthOfTextAtSize(line,size),x=e.x+(e.align==='center'?(e.width-w)/2:e.align==='right'?e.width-w:0);page.drawText(line,{x,y:e.y-size*ASCENT[family]-i*size*1.2,size,font,color});});}
   }
-  async function replace(file,editsByPage){
+  // Paragraph flow is optional: when a page refuses it, the same edits are retried as bounded replacements in the original font.
+  async function replace(file,editsByPage,notes=[]){
+    loadLib();
+    try{const data=await replaceOnce(file,editsByPage);data.notes=notes;return data}
+    catch(error){if(!error.flowPage)throw error;const retry=structuredClone(editsByPage);for(const edit of retry.get(error.flowPage).values())if(!edit.kind)edit.paragraphFlow=false;
+      try{return await replace(file,retry,[...notes,'Page '+error.flowPage+' kept its original line layout instead of reflowing ('+error.message.replace(/\s*(This document and |Your )[^.]*kept\.?/g,'').trim().replace(/\.$/,'')+')'])}
+      catch(bounded){throw Error(error.message+' Keeping the original lines also failed: '+bounded.message)}}
+  }
+  async function replaceOnce(file,editsByPage){
     const pdf=await PDFLib.PDFDocument.load(await file.arrayBuffer());
     const originalPages=pdf.getPages(),additions=[];for(const [pageNum,all] of editsByPage){const edits=new Map([...all].filter(([,e])=>!e.kind));for(const e of all.values())if(e.kind)additions.push([originalPages[pageNum-1],e]);if(!edits.size)continue;const page=originalPages[pageNum-1],context=pdf.context,resources=page.node.Resources(),fonts=resources.lookupMaybe(name('Font'),PDFDict),contents=page.node.Contents();
       const refs=contents instanceof PDFArray?contents.asArray():[page.node.get(name('Contents'))],streams=refs.map(ref=>context.lookup(ref)),runs=[];
@@ -106,7 +116,7 @@ window.ShoshinText = (() => {
         }
       }
       const annotations=page.node.lookupMaybe(name('Annots'),PDFArray);if(annotations)for(let i=0;i<annotations.size();i++){const a=annotations.lookup(i,PDFDict);if(a.get(name('Subtype'))?.toString()==='/Widget'){const r=a.lookupMaybe(name('Rect'),PDFArray);if(r){const v=r.asArray().map(x=>x.asNumber());obstacles.push({left:v[0],bottom:v[1],right:v[2],top:v[3]});}}}
-      if([...edits.values()].some(edit=>edit.paragraphFlow)){if([...edits.values()].some(edit=>edit.offset&&(edit.offset.dx||edit.offset.dy)))throw Error('Moved text keeps its own lines. Turn off “Move following text” to move a block.');await ShoshinParagraphFlow.apply({pdf,page,runs,edits,obstacles});continue;}
+      if([...edits.values()].some(edit=>edit.paragraphFlow)){try{if([...edits.values()].some(edit=>edit.offset&&(edit.offset.dx||edit.offset.dy)))throw Error('Moved text keeps its own lines.');await ShoshinParagraphFlow.apply({pdf,page,runs,edits,obstacles});}catch(error){error.flowPage=pageNum;throw error}continue;}
       const patches=new Map(),planned=[];for(const edit of edits.values()){const groups=matchRuns(runs,edit.original),group=groups[edit.occurrence||0];if(!group)throw Error('The selected text combines incompatible fonts or styles, or has an unsupported encoding. Select a smaller text span.');if(!group[0].fontSize)throw Error('Invalid original font size');const flow=layout(group,edit,runs,obstacles.concat(planned),page),first=flow.first;
         for(let i=0;i<flow.lines.length;i++)planned.push(runBounds(first,advance(first,first.enc.encode(flow.lines[i])),-i*flow.leading));
         for(let i=0;i<group.length;i++){const run=group[i],list=patches.get(run.streamIndex)||[];if(list.some(x=>x.start===run.start))throw Error('Overlapping PDF text selections');let code=run.prefix;
