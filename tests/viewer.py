@@ -40,6 +40,10 @@ def download(page, selector):
     return d.value
 
 
+def dark_pixels(doc, n):
+    return sum(v < 60 for v in doc[n].get_pixmap(dpi=36, colorspace=pymupdf.csGRAY).samples)
+
+
 def main():
     make("long.pdf", 12)
     make("short.pdf", 2)
@@ -51,6 +55,8 @@ def main():
     widget.field_type, widget.field_name, widget.rect = pymupdf.PDF_WIDGET_TYPE_TEXT, "third", pymupdf.Rect(72, 200, 300, 222)
     form[2].add_widget(widget)
     form.save(FX / "form3.pdf")
+    from PIL import Image
+    Image.new("RGB", (300, 200), "white").save(FX / "photo.png")
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/"
@@ -234,9 +240,65 @@ def main():
         t.mouse.up()
         assert t.locator("#toolPages .page-layer[data-page='3'] .redact-box").count() == 1
         out = pymupdf.open("pdf", pathlib.Path(download(t, ".process").path()).read_bytes())
-        dark = lambda n: sum(v < 60 for v in out[n].get_pixmap(dpi=36, colorspace=pymupdf.csGRAY).samples)
-        assert dark(2) > 200 and dark(0) < 50, (dark(2), dark(0))
+        assert dark_pixels(out, 2) > 200 and dark_pixels(out, 0) < 50
         t.context.close()
+
+        # Phone with touch: a swipe scrolls the pages, the page box jumps, and Draw boxes turns on drawing.
+        ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, has_touch=True, is_mobile=True, service_workers="block")
+        t = ctx.new_page()
+        t.route("**/ambient.js*", lambda r: r.abort())
+        t.on("pageerror", lambda e: errors.append(str(e)))
+        t.goto(url + "?tool=redact")
+        t.wait_for_selector(".process", state="attached")
+        t.set_input_files("#file", FX / "long.pdf")
+        t.wait_for_selector("#toolPages .page-layer[data-page='3']", state="attached")
+        t.wait_for_selector("#toolPages canvas")
+        cdp = ctx.new_cdp_session(t)
+
+        def touch(points):
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": points[0][0], "y": points[0][1]}]})
+            for x, y in points[1:]:
+                cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x, "y": y}]})
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+        t.eval_on_selector("#toolPages", "e => e.scrollIntoView({block: 'start'})")
+        t.wait_for_timeout(300)
+        touch([(200, 480 - i * 40) for i in range(11)])
+        t.wait_for_function("document.querySelector('#toolPages').scrollTop > 100")
+        assert t.locator("#toolPages .redact-box").count() == 0, "a swipe drew a box"
+        t.fill("#redactPage", "3")
+        t.dispatch_event("#redactPage", "change")
+        t.eval_on_selector("#toolPages", "e => e.scrollIntoView({block: 'start'})")
+        t.wait_for_timeout(300)
+        t.eval_on_selector("#redactDraw", "e => e.click()")
+        box = t.locator("#toolPages .page-layer[data-page='3']").bounding_box()
+        assert box["y"] < 300, box
+        x, y = box["x"] + box["width"] * .2, max(box["y"], 0) + 60
+        touch([(x + i * 20, y + i * 6) for i in range(8)])
+        assert t.locator("#toolPages .page-layer[data-page='3'] .redact-box").count() == 1
+        out = pymupdf.open("pdf", pathlib.Path(download(t, ".process").path()).read_bytes())
+        assert dark_pixels(out, 2) > 50 and dark_pixels(out, 0) < 50
+        assert download(t, ".process").suggested_filename == "long-redacted.pdf"
+        ctx.close()
+
+        # If the PDF engine cannot load, the page says so and image tools still work.
+        ctx = browser.new_context(service_workers="block")
+        t = ctx.new_page()
+        t.route("**/ambient.js*", lambda r: r.abort())
+        t.route("**/pdf-lib.min.js", lambda r: r.abort())
+        t.route("**/pdf.min.js", lambda r: r.abort())
+        engine_errors = []
+        t.on("pageerror", lambda e: engine_errors.append(str(e)))
+        for tool in ("scan", "form-pack", "heic-to-jpg"):
+            t.goto(url + "?tool=" + tool)
+            t.wait_for_selector(".process", state="attached")
+            assert "PDF engine" in t.inner_text(".engine-error")
+        t.set_input_files("#file", FX / "photo.png")
+        jpg = download(t, ".process")
+        assert jpg.suggested_filename == "photo.jpg" and pathlib.Path(jpg.path()).read_bytes()[:2] == b"\xff\xd8"
+        # text-engine.js reads PDFLib when it loads (owned by the text editor work); nothing else may fail.
+        assert all(e == 'PDFLib is not defined' for e in engine_errors), engine_errors
+        ctx.close()
 
         assert not errors, errors
         browser.close()

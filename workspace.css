@@ -222,7 +222,9 @@ body:not(.has-file) .mobilePrivacy{display:block;font-size:13px;color:#27675d;ma
 .pdf-page canvas{display:block;width:100%;height:100%}
 .pdf-page .page-detail{position:absolute;display:block}
 .page-layer{position:absolute;inset:0}
-.redact-layer{cursor:crosshair;touch-action:none}
+.redact-layer{cursor:crosshair}
+#toolPages.draw-mode .redact-layer{touch-action:none}
+#toolPages.draw-mode{outline:2px solid var(--blue);outline-offset:-2px}
 .redact-box{position:absolute;background:#090909;cursor:pointer}
 .redact-box.is-drawing{background:#0909098c;outline:1px dashed #fff;cursor:crosshair}
 .page-layer .signature-marker{max-width:none;max-height:none;width:28%}
@@ -297,3 +299,23 @@ body:not(.has-file) .mobilePrivacy{display:block;font-size:13px;color:#27675d;ma
  #newTab span,#openPalette span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
  .has-file #switchLabel .jump{grid-column:1/-1}
 }
+
+#toolbarFind{display:none;align-items:center;gap:6px;border:1px solid var(--line)}
+.side-collapsed #toolbarFind{display:flex}
+.draw-toggle{min-height:44px;border:1px solid #bcc5d8;border-radius:8px;padding:9px 14px;font-weight:600;background:white}
+.draw-toggle[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:white}
+.engine-error{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 16px;padding:10px 14px;border:1px solid #efbdc2;border-radius:12px;background:#fff1f2;color:#963c43;font-size:14px;font-weight:600}
+.engine-error button{min-height:40px;padding:8px 14px;border:1px solid #efbdc2;border-radius:8px;background:white}
+#controls :is(input,select,textarea){scroll-margin-bottom:88px}
+@media(max-width:960px){.side-collapsed #toolbarFind{display:none}}
+@media(max-width:760px){
+ #controls{padding-bottom:12px}
+ .has-file.chosen #controls:has(.process){padding-bottom:64px}
+ .search input{min-height:42px}
+}
+.bar nav>*{min-height:44px;display:inline-flex;align-items:center;white-space:nowrap}
+.private{min-height:44px}
+@media(max-width:760px){.bar nav>*{padding:0 4px}}
+.page-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+.page-tools label{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600}
+.page-tools input{width:64px;min-height:40px;border:1px solid #bcc5d8;border-radius:8px;padding:6px;text-align:center}
