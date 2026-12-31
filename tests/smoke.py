@@ -423,11 +423,14 @@ def main():
         page.set_input_files("#file", FX / "text.pdf")
         assert "choose a tool" in page.inner_text("#fileline")
         page.wait_for_selector("#paper canvas")
-        assert page.inner_text("#position") == "1 / 3"
+        assert page.input_value("#pageJump") == "1" and page.inner_text("#pageCount") == "/ 3"
         page.click("#next")
         page.wait_for_selector('#paper canvas[aria-label="Original PDF page 2"]')
+        page.wait_for_function("document.querySelector('#pageJump').value === '2'")
+        page.click("#zoomIn")
+        assert page.get_attribute("#zoom", "aria-pressed") == "false"
         page.click("#zoom")
-        assert page.inner_text("#zoom") == "Fit width"
+        assert page.get_attribute("#zoom", "aria-pressed") == "true"
         page.select_option("#switch", "Split PDF")
         page.wait_for_selector("#paper canvas")
         assert page.inner_text("#dropTitle") == "text.pdf"
