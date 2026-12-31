@@ -36,6 +36,13 @@ def make_files():
         page = doc.new_page(width=595, height=842)
         page.insert_image(page.rect, stream=buf.getvalue(), xref=0)
     doc.save(FX / "scan.pdf")
+    photo_buf = io.BytesIO()
+    Image.effect_noise((500, 500), 40).convert("RGB").resize((2000, 2000)).save(photo_buf, "JPEG", quality=95)
+    mixed = pymupdf.open()
+    page = mixed.new_page(width=595, height=842)
+    page.insert_text((72, 80), "Invoice 2048", fontsize=18)
+    page.insert_image(pymupdf.Rect(72, 120, 372, 420), stream=photo_buf.getvalue())
+    mixed.save(FX / "mixed.pdf")
     photo = Image.new("RGB", (1200, 800), "white")
     ImageDraw.Draw(photo).ellipse((400, 200, 800, 600), fill="black")
     photo.save(FX / "photo.webp")
@@ -114,9 +121,21 @@ def main():
             print(" ", kb, "KB target:", result[1])
         result = run("compress", "scan.pdf", {"targetKb": "5"})
         assert not result[0] and "cannot reach" in result[1], result[1]
+        # A text-only PDF: only a structural repack can help, and once packed there is nothing left to save.
         result = run("compress", "text.pdf")
-        assert not result[0] and "already smaller" in result[1], result[1]
+        assert "packed more tightly" in result[1] and pdf(result)[0].get_text().strip() == "Page 1", result[1]
+        (FX / "packed.pdf").write_bytes(result[0][0])
+        result = run("compress", "packed.pdf")
+        assert not result[0] and "already compact" in result[1], result[1]
         assert len(pdf(run("compress", "scan.pdf"))) == 3
+        # Compress keeps text as text and re-encodes images at the chosen resolution.
+        result = run("compress", "mixed.pdf", {"compressLevel": "strong"})
+        out = pdf(result)
+        assert "Invoice 2048" in out[0].get_text(), result[1]
+        info = out.extract_image(out[0].get_images()[0][0])
+        assert info["ext"] == "jpeg" and info["width"] <= 595 * 100 / 72 + 2, info["width"]
+        assert len(result[0][0]) < (FX / "mixed.pdf").stat().st_size * .5 and "% smaller" in result[1], result[1]
+        print("  mixed.pdf strong:", result[1])
 
         # Organize: order, rotation, and no lost pages.
         out = pdf(run("organize", "text.pdf", {"order": "3", "rotateBy": "90", "rotatePages": "1"}))
