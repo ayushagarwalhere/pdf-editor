@@ -50,7 +50,9 @@ const ShoshinConvert = (() => {
     let e = b.length - 22;
     while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
     if (e < 0) throw notOffice(kind);
-    let p = v.getUint32(e + 16, true);
+    let p = v.getUint32(e + 16, true), expanded = 0;
+    const tooLarge = () => Error('This Office document is too large when unpacked. Try a smaller file.');
+    if (v.getUint16(e + 10, true) > 4096) throw tooLarge();
     for (let i = 0, n = v.getUint16(e + 10, true); i < n; i++) {
       if (p + 46 > b.length || v.getUint32(p, true) !== 0x02014b50) throw notOffice(kind);
       const len = v.getUint16(p + 28, true);
@@ -63,9 +65,20 @@ const ShoshinConvert = (() => {
         const f = name && list.get(name);
         if (!f) return null;
         const start = f.at + 30 + v.getUint16(f.at + 26, true) + v.getUint16(f.at + 28, true), raw = b.subarray(start, start + f.size);
-        if (f.method === 0) return raw;
+        if (raw.length !== f.size) throw notOffice(kind);
+        if (f.method === 0) {
+          expanded += raw.length;
+          if (expanded > 96e6) throw tooLarge();
+          return raw;
+        }
         if (f.method !== 8) throw notOffice(kind);
-        return new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+        const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        const bounded = stream.pipeThrough(new TransformStream({transform(chunk, controller) {
+          expanded += chunk.length;
+          if (expanded > 96e6) throw tooLarge();
+          controller.enqueue(chunk);
+        }}));
+        return new Uint8Array(await new Response(bounded).arrayBuffer());
       },
       async xml(name) {
         const data = await zip.bytes(name);
@@ -113,7 +126,7 @@ const ShoshinConvert = (() => {
   const relsXml = list => XML + `<Relationships xmlns="${NS.rel}">` + list.map(([id, type, target]) => `<Relationship Id="${id}" Type="${NS.doc}${type}" Target="${esc(target)}"/>`).join('') + '</Relationships>';
   const typesXml = overrides => XML + `<Types xmlns="${NS.ct}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/>` +
     overrides.map(([part, type]) => `<Override PartName="/${part}" ContentType="application/vnd.openxmlformats-officedocument.${type}"/>`).join('') + '</Types>';
-  const pack = (parts, type) => new Blob([ShoshinImaging.makeZip(parts.map(([name, data]) => ({name, data: typeof data === 'string' ? enc.encode(data) : data})))], {type});
+  const pack = async (parts, type) => new Blob([await Processing.archive(parts.map(([name, data]) => ({name, data: typeof data === 'string' ? enc.encode(data) : data})))], {type});
   const colName = n => { let s = ''; for (n++; n; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s };
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   function loadScript(src) {
@@ -122,7 +135,7 @@ const ShoshinConvert = (() => {
 
   /* ---------- reading PDF pages ---------- */
 
-  async function openPdf(file) { return pdfjsLib.getDocument({data: await file.arrayBuffer(), isEvalSupported: false}).promise }
+  async function openPdf(file) { return Processing.pdf({data: await file.arrayBuffer(), isEvalSupported: false}).promise }
   function fontOf(page, id, style) {
     let name = '', obj = null;
     try { if (page.commonObjs.has(id)) { obj = page.commonObjs.get(id); name = obj.name || '' } } catch { /* the font is not loaded; use the generic family */ }
@@ -230,6 +243,7 @@ const ShoshinConvert = (() => {
     try {
       const pages = [];
       for (let n = 1; n <= doc.numPages; n++) {
+        await Processing.step('Converting page', n, doc.numPages);
         say(`Reading page ${n} of ${doc.numPages}…`);
         const page = await doc.getPage(n), read = await readPage(page, {images: byId('cvImages')?.checked !== false});
         if (!read.items.length) {
@@ -273,7 +287,7 @@ const ShoshinConvert = (() => {
         body.push(...blocks.map(b => b.xml));
       });
       if (!paragraphs && !ocred && !media.length) throw Error(scanned ? 'This PDF has no selectable text: its pages are scans or pictures. Tick "Read scanned pages with OCR" and convert again.' : 'This PDF has no text or pictures to convert.');
-      const blob = docxPackage(body, first, left, media);
+      const blob = await docxPackage(body, first, left, media);
       const notes = [`${plural(doc.numPages, 'page')} became ${plural(paragraphs, 'paragraph')}`];
       if (headings) notes.push(plural(headings, 'heading'));
       if (media.length) notes.push(plural(media.length, 'picture'));
@@ -365,6 +379,7 @@ const ShoshinConvert = (() => {
     let numbers = 0, filled = 0;
     try {
       for (let n = 1; n <= doc.numPages; n++) {
+        await Processing.step('Converting page', n, doc.numPages);
         say(`Reading page ${n} of ${doc.numPages}…`);
         const page = await doc.getPage(n), {items} = await readPage(page), lines = toLines(items).map(l => cellsOf(l, .8));
         page.cleanup();
@@ -383,7 +398,7 @@ const ShoshinConvert = (() => {
         sheets.push({name: `Page ${n}`, rows, widths});
       }
       if (!filled) throw Error('This PDF has no selectable text, so there is no table to find. Scanned pages need OCR first: use Extract PDF text with Searchable PDF, then convert that file.');
-      return {blob: xlsxPackage(sheets), name: 'shoshin.xlsx', done: `Done. ${plural(sheets.length, 'sheet')}, one per page, with ${plural(filled, 'cell')}; ${plural(numbers, 'number')} stored as numbers. Check column breaks and merged headings in Excel.`};
+      return {blob: await xlsxPackage(sheets), name: 'shoshin.xlsx', done: `Done. ${plural(sheets.length, 'sheet')}, one per page, with ${plural(filled, 'cell')}; ${plural(numbers, 'number')} stored as numbers. Check column breaks and merged headings in Excel.`};
     } finally { doc.destroy() }
   }
   function xlsxPackage(sheets) {
@@ -419,6 +434,7 @@ const ShoshinConvert = (() => {
       const k = Math.min(1, 4032 / first.width, 4032 / first.height);
       const SW = first.width * k, SH = first.height * k;
       for (let n = 1; n <= doc.numPages; n++) {
+        await Processing.step('Converting page', n, doc.numPages);
         say(`Drawing slide ${n} of ${doc.numPages}…`);
         const page = await doc.getPage(n), vp1 = page.getViewport({scale: 1}), scale = Math.min(200 / 72, Math.sqrt(14e6 / (vp1.width * vp1.height))), vp = page.getViewport({scale});
         const c = document.createElement('canvas'), ctx = c.getContext('2d', {alpha: false});
@@ -443,7 +459,7 @@ const ShoshinConvert = (() => {
       }
       let done = `Done. ${plural(slides.length, 'slide')}, one per page, each with the page as a picture.`;
       if (withText) done += ` ${plural(boxes, 'editable text box')} placed over them; the pictures have their text removed.`;
-      return {blob: pptxPackage(slides, SW, SH), name: 'shoshin.pptx', done};
+      return {blob: await pptxPackage(slides, SW, SH), name: 'shoshin.pptx', done};
     } finally { doc.destroy() }
   }
   const NS_PML = `xmlns:a="${NS.a}" xmlns:r="${NS.r}" xmlns:p="${NS.p}"`;
@@ -1296,7 +1312,7 @@ const ShoshinConvert = (() => {
     try {
       const r = await RUN[name](file);
       if (turn !== previewTurn || host.files()[0] !== file) return;
-      const doc = await pdfjsLib.getDocument({data: r.bytes, isEvalSupported: false}).promise;
+      const doc = await Processing.pdf({data: r.bytes, isEvalSupported: false}).promise;
       if (turn !== previewTurn || host.files()[0] !== file) return doc.destroy();
       await host.open(doc, {own: true, label: 'Converted PDF page'});
       help(`Preview of the PDF: ${plural(doc.numPages, 'page')}.` + r.done.replace(/^Done\. [^.]*\./, ''));

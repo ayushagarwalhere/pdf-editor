@@ -111,10 +111,10 @@ const ShoshinPageTools = (() => {
 
   function loadSection(s) {
     return s.load ||= (async () => {
-      const doc = await pdfjsLib.getDocument({data: await s.file.arrayBuffer(), isEvalSupported: false}).promise;
+      const doc = await Processing.pdf({data: await s.file.arrayBuffer(), isEvalSupported: false}).promise;
       s.doc = doc;
-      const pages = await Promise.all(Array.from({length: doc.numPages}, (_, i) => doc.getPage(i + 1)));
-      s.items = pages.map((p, i) => { const v = p.getViewport({scale: 1}); return {id: ++uid, file: s.file, index: i, w: v.width, h: v.height, rot: 0, deleted: false} });
+      const pages = await Processing.sizes(doc);
+      s.items = pages.map((p, i) => { const v = p; return {id: ++uid, file: s.file, index: i, w: v.width, h: v.height, rot: 0, deleted: false} });
     })();
   }
 
@@ -569,7 +569,7 @@ const ShoshinPageTools = (() => {
     if (bad) throw Error(bad);
     g.render?.();
     const live = (name === 'Merge PDFs' ? included() : g.sections).flatMap(s => s.items).filter(it => !it.deleted);
-    const file0 = g.sections[0].file, zip = list => ShoshinImaging.makeZip(list);
+    const file0 = g.sections[0].file, zip = list => Processing.archive(list);
     if (name === 'Split PDF') {
       const mode = byId('splitMode').value;
       if (mode !== 'selected') {
@@ -584,7 +584,7 @@ const ShoshinPageTools = (() => {
           at += part.length;
           say(`Writing part ${k + 1} of ${parts.length}…`);
         }
-        return {blob: zip(files), name: 'shoshin-parts.zip', done: `Done. ${files.length} PDFs, ${at} pages in all, in one ZIP.`};
+        return {blob: await zip(files), name: 'shoshin-parts.zip', done: `Done. ${files.length} PDFs, ${at} pages in all, in one ZIP.`};
       }
       const keep = live.filter(it => g.selected.has(it.id));
       if (!keep.length) throw Error('Choose at least one page to keep.');
@@ -711,7 +711,7 @@ const ShoshinPageTools = (() => {
     const s = stamp, file = host.files()[0];
     help(s.name === 'Add watermark' ? 'The preview shows the watermark on every page it will be added to.' : 'The preview shows each page number where it will be printed.');
     try {
-      const doc = await pdfjsLib.getDocument({data: await file.arrayBuffer(), isEvalSupported: false}).promise;
+      const doc = await Processing.pdf({data: await file.arrayBuffer(), isEvalSupported: false}).promise;
       if (stamp !== s || host.files()[0] !== file) return doc.destroy();
       s.layers.clear();
       s.count = doc.numPages;
@@ -823,10 +823,11 @@ const ShoshinPageTools = (() => {
     const {PDFDocument, degrees} = PDFLib, file = host.files()[0], data = await file.arrayBuffer();
     const src = await PDFDocument.load(data.slice(0)), out = await PDFDocument.create();
     (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p));
-    const doc = await pdfjsLib.getDocument({data, isEvalSupported: false}).promise, files = location.origin + '/vendor/tesseract-5.1.1';
+    const doc = await Processing.pdf({data, isEvalSupported: false}).promise, files = location.origin + '/vendor/tesseract-5.1.1';
     let worker, text = '', added = 0, n = 0;
     try {
       for (n = 1; n <= doc.numPages; n++) {
+        await Processing.step('Reading page', n, doc.numPages);
         const page = await doc.getPage(n), content = await page.getTextContent();
         let pageText = content.items.map(item => item.str + (item.hasEOL ? '\n' : ' ')).join('').trim();
         if (!pageText) {
@@ -836,7 +837,7 @@ const ShoshinPageTools = (() => {
             worker = await Tesseract.createWorker(byId('ocrLang').value, 1, {workerPath: files + '/worker.min.js', corePath: files, langPath: files,
               logger: m => { if (m.status === 'recognizing text') say(`Reading page ${n} of ${doc.numPages}… ${Math.round(m.progress * 100)}%`) }});
           }
-          const vp = page.getViewport({scale: 2}), c = document.createElement('canvas');
+          const vp = Processing.viewport(page, 2), c = document.createElement('canvas');
           c.width = vp.width; c.height = vp.height;
           await page.render({canvasContext: c.getContext('2d'), viewport: vp}).promise;
           const result = (await worker.recognize(c, {pdfTitle: file.name, pdfTextOnly: true}, {text: true, pdf: true})).data;

@@ -378,3 +378,7 @@ body:not(.has-file) .mobilePrivacy{display:block;font-size:13px;color:#27675d;ma
  .has-file #documentHistory button{min-height:40px;padding:6px 11px}
 }
 @media(max-width:600px){.has-file #revisionLabel{display:none}}
+
+#job{position:fixed;z-index:1000;bottom:18px;left:50%;transform:translateX(-50%);width:min(440px,94%);background:var(--ink);color:white;box-shadow:0 8px 30px #121a4840;border-radius:14px;display:grid;gap:6px 14px;grid-template-columns:1fr auto;padding:15px;align-items:center}
+#job progress{width:100%;height:8px;accent-color:white}
+#job button{grid-column:2;grid-row:1/3;padding:10px 14px;background:white;color:var(--ink);border-radius:9px}

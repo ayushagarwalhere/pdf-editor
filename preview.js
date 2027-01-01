@@ -2,12 +2,12 @@
    Canvases are drawn at CSS width × devicePixelRatio, so text stays sharp on high-DPI screens. When a whole page would be
    too large for one canvas (deep zoom), the page keeps a capped canvas as a placeholder and the visible part is drawn
    again at full resolution, like the pdf.js viewer does. */
-const MAX_CANVAS_PIXELS = 16e6; // iOS Safari refuses larger canvases
+const MAX_CANVAS_PIXELS = Processing.pixels; // iOS Safari refuses larger canvases
 
 // Mounts every page of a pdf.js document into `scroller` (an overflow:auto element). zoom 1 = fit the scroller's width.
 // decorate(slot, pageNumber, viewportAtScale1) runs once per page, for overlays; they survive canvas release.
 // Each slot carries --scale (CSS px per PDF point), so overlays can size text in PDF points.
-function mountPdfPages(scroller, doc, {label = 'PDF page', onPage = () => {}, onZoom = () => {}, decorate, renderOptions = {}, buffer = '150%'} = {}) {
+function mountPdfPages(scroller, doc, {label = 'PDF page', onPage = () => {}, onZoom = () => {}, decorate, renderOptions = {}, buffer = '75%'} = {}) {
   const slots = [], sizes = [], live = new Map(), visible = new Set();
   let zoom = 1, current = 1, gone = false, frame = 0, timer = 0, detailTimer = 0, lastWidth = 0;
   const gap = () => parseFloat(getComputedStyle(scroller).paddingLeft) * 2 || 0;
@@ -131,7 +131,7 @@ function mountPdfPages(scroller, doc, {label = 'PDF page', onPage = () => {}, on
   scroller.addEventListener('wheel', onWheel, {passive: false});
 
   // Page sizes come first (no drawing), so every placeholder has its real shape and the scrollbar does not jump.
-  const ready = Promise.all(Array.from({length: doc.numPages}, (_, i) => doc.getPage(i + 1).then(page => page.getViewport({scale: 1})))).then(views => {
+  const ready = Processing.sizes(doc).then(views => {
     if (gone) return;
     const frag = document.createDocumentFragment();
     views.forEach((view, i) => {
@@ -266,7 +266,7 @@ function createReader(isPdf, openImage) {
       if (isPdf(file)) {
         const data = await file.arrayBuffer();
         if (turn !== token) return;
-        task = pdfjsLib.getDocument({data, isEvalSupported: false});
+        task = Processing.pdf({data, isEvalSupported: false});
         const doc = await task.promise;
         if (turn !== token) return;
         byId('pages').hidden = byId('zoomTools').hidden = false;
@@ -287,7 +287,7 @@ function createReader(isPdf, openImage) {
     } catch (e) {
       if (turn === token) note.textContent = e.name === 'PasswordException'
         ? 'Password-protected PDF. Choose Unlock PDF and enter its password to save an unlocked copy.'
-        : 'Preview unavailable. Check that the file opens on your device.';
+        : e.message?.startsWith('Too many pages') ? e.message : 'Preview unavailable. Check that the file opens on your device.';
     }
   }
   return {open, close};

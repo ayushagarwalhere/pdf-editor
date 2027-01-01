@@ -1,5 +1,5 @@
 """Runs the tools in a real browser and checks the downloaded files. See README for setup."""
-import base64, functools, http.server, io, os, pathlib, tempfile, threading, urllib.request, zipfile
+import base64, functools, http.server, io, os, pathlib, tempfile, threading, zipfile
 import pymupdf
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
@@ -66,7 +66,7 @@ def make_files():
     shade = Image.linear_gradient("L").rotate(90).resize(desk.size).point(lambda v: 130 + v * 125 // 255)
     Image.composite(desk, Image.new("RGB", desk.size), shade).save(FX / "page.jpg", quality=92)
     noise.save(FX / "class 10 marksheet.png")
-    urllib.request.urlretrieve("https://raw.githubusercontent.com/strukturag/libheif/master/examples/example.heic", FX / "a.heic")
+    (FX / "a.heic").write_bytes((ROOT / "tests" / "sample.heic").read_bytes())
 
 
 def main():

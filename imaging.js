@@ -1,5 +1,5 @@
 /* Image and file helpers with no page dependencies. Everything runs in the browser. */
-window.ShoshinImaging = (() => {
+globalThis.ShoshinImaging = (() => {
   const newCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c };
 
   // Evens out shadows: estimates the paper colour across the image and scales it to white.

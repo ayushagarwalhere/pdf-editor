@@ -74,9 +74,14 @@
  <span>© 2026 Shoshin</span>
 </footer>
 <dialog id="palette" aria-label="Find a tool or action"><input id="paletteSearch" type="search" role="combobox" aria-expanded="true" aria-controls="paletteList" aria-autocomplete="list" placeholder="Search tools and open documents" autocomplete="off"><ul id="paletteList" role="listbox" aria-label="Results"></ul><p class="palette-hint"><kbd>↑</kbd><kbd>↓</kbd> to move · <kbd>Enter</kbd> to open · <kbd>Esc</kbd> to close</p></dialog>
+<div id="job" hidden>
+ <span id="jobMessage" role="status" aria-live="polite"></span>
+ <progress aria-label="Processing progress"></progress>
+ <button id="cancelJob">Cancel</button>
+</div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <div id="dropOverlay" hidden aria-hidden="true"><p><strong id="dropOverlayText">Drop to open</strong><span>Files stay on your device</span></p></div>
 <dialog id="info"><form method="dialog"><button aria-label="Close">×</button></form><h2></h2><p></p></dialog>
-<script src="/vendor/cantoo-pdf-lib-2.11.1/pdf-lib.min.js" defer></script><script src="/vendor/pdfjs-3.11.174/pdf.min.js" defer></script><script src="forms.js?v=20261219-offline-v1" defer></script><script src="imaging.js?v=20261219-offline-v1" defer></script><script src="/preview.js" defer></script><script src="/paragraph-flow.js" defer></script><script src="/text-engine.js" defer></script><script src="/edit-workspace.js" defer></script><script src="/annotate.js" defer></script><script src="/pagetools.js" defer></script><script src="/convert.js" defer></script><script src="/app.js" defer></script>
+<script src="/vendor/cantoo-pdf-lib-2.11.1/pdf-lib.min.js" defer></script><script src="/vendor/pdfjs-3.11.174/pdf.min.js" defer></script><script src="forms.js?v=20261219-offline-v1" defer></script><script src="imaging.js?v=20261219-offline-v1" defer></script><script src="/processing.js" defer></script><script src="/preview.js" defer></script><script src="/paragraph-flow.js" defer></script><script src="/text-engine.js" defer></script><script src="/edit-workspace.js" defer></script><script src="/annotate.js" defer></script><script src="/pagetools.js" defer></script><script src="/convert.js" defer></script><script src="/app.js" defer></script>
 </body></html>
 

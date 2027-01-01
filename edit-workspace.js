@@ -72,7 +72,7 @@ window.ShoshinEditor = (() => {
         const slot = slots.find(s => s.el === entry.target); if (!slot) continue;
         slot.visible = entry.isIntersecting;
         if (slot.visible) queue(slot);
-        else if (slots.length > 8 && slot.canvas.width) { slot.canvas.width = slot.canvas.height = 0; slot.dirty = true } // free far-away pages
+        else if (slot.canvas.width) { slot.canvas.width = slot.canvas.height = 0; slot.dirty = true } // free far-away pages
       }
       trackPage();
     }, {root: scroller, rootMargin: '700px 0px'});
@@ -83,7 +83,7 @@ window.ShoshinEditor = (() => {
       close(); file = f; const token = ++openToken; wrap.hidden = false;
       statusLine.prepend(host.help);
       help('Opening PDF…');
-      const doc = await pdfjsLib.getDocument({data: new Uint8Array(await f.arrayBuffer()), isEvalSupported: false}).promise;
+      const doc = await Processing.pdf({data: new Uint8Array(await f.arrayBuffer()), isEvalSupported: false}).promise;
       if (token !== openToken) { doc.destroy(); return }
       orig = doc; pages = [];
       for (let n = 1; n <= doc.numPages; n++) {
@@ -163,7 +163,7 @@ window.ShoshinEditor = (() => {
         try {
           const page = await doc.getPage(slot.num), base = page.getViewport({scale: 1});
           // Cap decoded pixels per page so deep zoom cannot exhaust a phone's memory.
-          const px = Math.min(s * Math.min(devicePixelRatio || 1, 3), Math.sqrt(16e6 / (base.width * base.height)));
+          const px = Math.min(s * Math.min(devicePixelRatio || 1, 3), Math.sqrt(Processing.pixels / (base.width * base.height)));
           const vp = page.getViewport({scale: px}), canvas = el('canvas', {className: 'ew-canvas', width: Math.ceil(vp.width), height: Math.ceil(vp.height), ariaHidden: 'true'});
           await page.render({canvasContext: canvas.getContext('2d', {willReadFrequently: true}), viewport: vp}).promise; // sampleColors reads it back
           if (doc !== display?.doc || s !== scale()) continue;
@@ -184,7 +184,7 @@ window.ShoshinEditor = (() => {
         const snapshot = structuredClone(edits);
         try {
           let doc = orig, source = pages.map(p => p.n), notes = [];
-          if (has) { const data = await ShoshinText.replace(f, snapshot); source = data.sourcePages; notes = data.notes || []; doc = await pdfjsLib.getDocument({data, isEvalSupported: false}).promise }
+          if (has) { const data = await ShoshinText.replace(f, snapshot); source = data.sourcePages; notes = data.notes || []; doc = await Processing.pdf({data, isEvalSupported: false}).promise }
           if (token !== previewToken || f !== file) { if (doc !== orig) doc.destroy(); return }
           await setDisplay(doc, source);
           scroller.classList.remove('is-pending'); fix.hidden = true;
