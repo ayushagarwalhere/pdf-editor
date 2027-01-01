@@ -137,7 +137,10 @@ def main():
         page.click("#applyDocument")
         page.wait_for_selector("#revisionLabel:has-text('Split PDF applied')")
         page.wait_for_function("document.querySelector('#pageCount')?.textContent === '/ 3'")
-        assert page.inner_text(".doc-tab.is-active [role=tab]") == "long (edited).pdf"
+        assert page.text_content(".doc-tab.is-active [role=tab]") == "long (edited).pdf" == page.get_attribute(".doc-tab.is-active [role=tab]", "aria-label")
+        # A narrow tab cuts the middle of the name and keeps its end.
+        cut = page.eval_on_selector(".doc-tab.is-active", "e => { e.style.maxWidth = '110px'; const [a, b] = e.querySelectorAll('[role=tab] > span > span'), was = a.textContent; a.textContent = 'a-much-longer-statement-name-'; const r = [a.scrollWidth > a.clientWidth, b.textContent, b.scrollWidth <= b.clientWidth]; a.textContent = was; e.style.maxWidth = ''; return r }")
+        assert cut == [True, "long (edited).pdf", True], cut
         assert download(page, "#downloadCurrent").suggested_filename == "long-edited.pdf"
         # Settings typed but not applied stay a draft in this tab instead of being applied on leaving.
         page.keyboard.press("Control+k")
@@ -150,7 +153,7 @@ def main():
         chooser.value.set_files(FX / "short.pdf")
         page.wait_for_function("document.querySelectorAll('.doc-tab').length === 2")
         page.wait_for_function("document.querySelector('#pageCount')?.textContent === '/ 2' || document.querySelectorAll('#toolPages .pt-thumb').length === 2")
-        assert page.inner_text(".doc-tab.is-active") .startswith("short.pdf")
+        assert page.text_content(".doc-tab.is-active").startswith("short.pdf")
         assert page.inner_text("#revisionLabel") == "Original document"
         assert page.locator("#undoDocument").is_disabled()
 

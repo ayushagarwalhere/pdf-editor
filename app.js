@@ -597,7 +597,7 @@
       const on=t===active,name=tabName(on?files:t.files),wrap=document.createElement('div'),tab=document.createElement('button'),close=document.createElement('button');
       wrap.className='doc-tab'+(on?' is-active':'')+(unsaved(t)?' is-unsaved':'');
       tab.type=close.type='button';tab.id='doc-tab-'+t.id;tab.setAttribute('role','tab');tab.setAttribute('aria-selected',String(on));tab.setAttribute('aria-controls','signatureWorkspace');tab.tabIndex=on?0:-1;tab.title=name;
-      tab.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v5h5"/></svg><span></span><i class="dot" aria-hidden="true"></i>';tab.querySelector('span').textContent=name;
+      tab.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v5h5"/></svg><span></span><i class="dot" aria-hidden="true"></i>';const keep=name.length-((/( \(edited\))?\.[^.]{1,5}$/.exec(name)?.[0].length||0)+4);tab.querySelector('span').append(...[name.slice(0,Math.max(0,keep)),name.slice(Math.max(0,keep))].map(s=>Object.assign(document.createElement('span'),{textContent:s})));tab.setAttribute('aria-label',name);/* the end of the name and its extension stay visible; the middle gives way */
       tab.onclick=()=>switchTo(t);
       close.className='close-tab';close.setAttribute('aria-label','Close '+name);close.title='Close';close.textContent='×';close.onclick=()=>closeTab(t);
       wrap.append(tab,close);return wrap}));

@@ -248,7 +248,9 @@ body:not(.has-file) .mobilePrivacy{display:block;font-size:13px;color:#27675d;ma
 .doc-tab.is-active{background:white;color:var(--ink);position:relative;top:1px}
 .doc-tab [role=tab]{display:flex;align-items:center;gap:7px;min-width:0;padding:9px 4px 9px 12px;font-size:14px;font-weight:600;min-height:40px}
 .doc-tab [role=tab] svg{width:16px;height:16px}
-.doc-tab [role=tab] span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doc-tab [role=tab]>span{display:flex;min-width:0;white-space:nowrap}
+.doc-tab [role=tab]>span>span{overflow:hidden;text-overflow:ellipsis}
+.doc-tab [role=tab]>span>span+span{flex:none}
 .doc-tab .dot{display:none;width:8px;height:8px;border-radius:50%;background:#c27a1d;flex:none}
 .doc-tab.is-unsaved .dot{display:block}
 .close-tab{width:30px;height:30px;margin-right:5px;border-radius:7px;font-size:18px;line-height:1;flex:none}
