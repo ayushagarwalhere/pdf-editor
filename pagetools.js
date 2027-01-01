@@ -816,7 +816,7 @@ const ShoshinPageTools = (() => {
   function ocrControls(panel) {
     byId('ocrLang').closest('label').insertAdjacentHTML('afterend', '<label>Output <select id="ocrOut"><option value="text">Text to copy</option><option value="pdf">Searchable PDF</option></select></label>');
     const note = panel.querySelector('small');
-    on(panel, 'input', e => { if (e.target.id === 'ocrOut' && note) note.textContent = e.target.value === 'pdf' ? 'Keeps every page as it is and adds hidden recognized text to scanned pages, so the PDF can be searched and its text selected.' : 'Reads selectable text directly and uses the chosen OCR language for scanned pages.' });
+    on(panel, 'input', e => { if (e.target.id === 'ocrOut') panel.querySelector('.process').textContent = e.target.value === 'pdf' ? 'Make searchable PDF' : 'Recognize text'; if (e.target.id === 'ocrOut' && note) note.textContent = e.target.value === 'pdf' ? 'Keeps every page as it is and adds hidden recognized text to scanned pages, so the PDF can be searched and its text selected.' : 'Reads selectable text directly and uses the chosen OCR language for scanned pages.' });
   }
   async function runSearchable() {
     const {PDFDocument, degrees} = PDFLib, file = host.files()[0], data = await file.arrayBuffer();

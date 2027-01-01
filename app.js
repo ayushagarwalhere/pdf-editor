@@ -67,7 +67,7 @@
     'Unlock PDF':'Download unlocked PDF', 'Add a signature':'Download signed PDF', 'Protect PDF':'Download protected PDF',
     'Edit PDF text':'Download edited PDF', 'Fill PDF form':'Download filled PDF', 'Annotate PDF':'Download annotated PDF'
   };
-  const buttonText = () => actions[current[1]] || 'Download PDF';
+  const buttonText = () => current[1]==='Extract PDF text'&&byId('ocrOut')?.value==='pdf' ? 'Make searchable PDF' : actions[current[1]] || 'Download PDF';
   const canKeep = d => files.every(f => fitsTool(f,d)) &&
     (files.length <= 1 || (d[4] === 'multiple' && (d[1] !== 'Compare documents' || files.length <= 2)));
   let busy = false, dirty = false, exportedDraft = false;

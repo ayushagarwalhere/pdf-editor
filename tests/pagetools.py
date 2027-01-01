@@ -247,6 +247,7 @@ def main():
         print("Searchable OCR", flush=True)
         page = fresh("ocr", "scan.pdf")
         page.select_option("#ocrOut", "pdf")
+        assert page.inner_text(".process") == "Make searchable PDF"
         with page.expect_download(timeout=180000) as d:
             page.eval_on_selector(".process", "e => e.click()")
         out = pdf(d.value)
