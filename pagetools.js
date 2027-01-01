@@ -10,6 +10,12 @@ const ShoshinPageTools = (() => {
   const help = text => { const h = document.querySelector('.sign-help'); if (h) h.textContent = text };
   const A4 = [595.28, 841.89], MAX_THUMB_PIXELS = 4e5;
   let host = null, grid = null, stamp = null, uid = 0;
+  // The panel element lives as long as the page, so one listener per event type serves whichever tool is open.
+  const handlers = [];
+  function on(panel, type, fn) {
+    if (!panel.ptListening) { panel.ptListening = true; for (const t of ['input', 'change']) panel.addEventListener(t, e => handlers.forEach(h => h.type === t && h.fn(e))) }
+    handlers.push({type, fn});
+  }
 
   /* ---------- shared helpers ---------- */
 
@@ -84,8 +90,8 @@ const ShoshinPageTools = (() => {
       'Merge PDFs': 'Drag pages within or between files in the preview. Move whole files with their arrows.'
     };
     add(`<small id="ptGridHint">${hints[name]} Shift-click or Ctrl-click selects several pages.</small>`);
-    panel.addEventListener('input', onField);
-    panel.addEventListener('change', e => { if (e.target.closest('#fileList')) render() });
+    on(panel, 'input', onField);
+    on(panel, 'change', e => { if (e.target.closest('#fileList')) grid.render?.() });
   }
 
   async function prepareGrid() {
@@ -619,7 +625,7 @@ const ShoshinPageTools = (() => {
         '<label class="pt-check-label"><input id="pnSkip" type="checkbox"> Skip the first page</label>' +
         '<small id="pnTemplateHelp">In a template, {n} is the page number and {total} the last number printed. Numbers use Helvetica and stay selectable.</small>';
     panel.querySelector('.process').insertAdjacentHTML('beforebegin', html + '<p class="pt-note" id="stampNote" role="status"></p>');
-    panel.addEventListener('input', e => {
+    on(panel, 'input', e => {
       if (e.target.id === 'wmKind') { const img = e.target.value === 'image'; byId('wmTextLabel').hidden = byId('wmSizeLabel').hidden = img; byId('wmImageLabel').hidden = byId('wmWidthLabel').hidden = !img }
       if (e.target.id === 'pnFormat') byId('pnTemplateLabel').hidden = e.target.value !== 'custom';
       if (e.target.id === 'wmOpacity') e.target.nextElementSibling.textContent = e.target.value + '%';
@@ -779,7 +785,7 @@ const ShoshinPageTools = (() => {
       '<label>Owner password (optional) <input id="protOwner" type="password" autocomplete="new-password" placeholder="Needed to change permissions"></label>' +
       '<fieldset class="pt-perms"><legend>People with the open password may</legend><label class="pt-check-label"><input id="permPrint" type="checkbox" checked> Print</label><label class="pt-check-label"><input id="permCopy" type="checkbox" checked> Copy text and images</label><label class="pt-check-label"><input id="permEdit" type="checkbox" checked> Edit, comment and fill forms</label></fieldset>' +
       '<small>Encrypted with AES-256, the strongest encryption PDFs support. <strong>A forgotten password cannot be recovered</strong>, by Shoshin or anyone else, so keep it somewhere safe. Most readers honour the permissions, but some apps ignore them.</small>');
-    panel.addEventListener('input', e => { if (e.target.id === 'protUser') byId('protStrength').textContent = strength(e.target.value) });
+    on(panel, 'input', e => { if (e.target.id === 'protUser') byId('protStrength').textContent = strength(e.target.value) });
   }
   function strength(p) {
     if (!p) return '';
@@ -809,7 +815,7 @@ const ShoshinPageTools = (() => {
   function ocrControls(panel) {
     byId('ocrLang').closest('label').insertAdjacentHTML('afterend', '<label>Output <select id="ocrOut"><option value="text">Text to copy</option><option value="pdf">Searchable PDF</option></select></label>');
     const note = panel.querySelector('small');
-    panel.addEventListener('input', e => { if (e.target.id === 'ocrOut' && note) note.textContent = e.target.value === 'pdf' ? 'Keeps every page as it is and adds hidden recognized text to scanned pages, so the PDF can be searched and its text selected.' : 'Reads selectable text directly and uses the chosen OCR language for scanned pages.' });
+    on(panel, 'input', e => { if (e.target.id === 'ocrOut' && note) note.textContent = e.target.value === 'pdf' ? 'Keeps every page as it is and adds hidden recognized text to scanned pages, so the PDF can be searched and its text selected.' : 'Reads selectable text directly and uses the chosen OCR language for scanned pages.' });
   }
   async function runSearchable() {
     const {PDFDocument, degrees} = PDFLib, file = host.files()[0], data = await file.arrayBuffer();
@@ -858,6 +864,7 @@ const ShoshinPageTools = (() => {
     controls(name, panel) {
       for (const s of grid?.sections || []) s.doc?.destroy().catch(() => {});
       grid = stamp = null;
+      handlers.length = 0;
       if (GRID.includes(name)) newGrid(name, panel);
       if (STAMPS.includes(name)) stampControls(name, panel);
       if (name === 'Protect PDF') protectControls(panel);
