@@ -323,6 +323,26 @@ def main():
                 assert t.input_value("#signatureMode") == "draw" and t.is_checked(".sp-remember")
             t.context.close()
 
+        # A typed page number that is only committed by the click on a page must not scroll before the click is read.
+        t = new_page(browser, url, "signature", errors=errors)
+        t.fill("#signature", "Ada Lovelace")
+        t.focus("#signaturePage")
+        t.keyboard.press("Control+a")
+        t.keyboard.type("2")
+        second = t.locator("#toolPages .page-layer[data-page='2']")
+        second.evaluate("e => { const tp = document.querySelector('#toolPages'); tp.scrollIntoView({block: 'start'}); tp.scrollTop = e.parentElement.offsetTop + e.offsetHeight - tp.clientHeight + 20 }")
+        t.wait_for_timeout(200)
+        box = second.bounding_box()
+        assert box["y"] < t.locator("#toolPages").bounding_box()["y"], "page 2 top should be scrolled out of view"
+        t.mouse.click(box["x"] + box["width"] * .5, box["y"] + box["height"] * .8)
+        t.wait_for_function("document.querySelector('#signatureTextMarker').closest('.page-layer')?.dataset.page === '2'")
+        top = float(t.eval_on_selector("#signatureTextMarker", "e => parseFloat(e.style.top)"))
+        assert abs(top - 80) < 1.5, top
+        out = download(t)
+        hit = out[1].search_for("Ada Lovelace")
+        assert hit and abs((hit[0].y0 + hit[0].y1) / 2 - H * .8) < 12, hit
+        t.context.close()
+
         # Phone with touch: a swipe scrolls even with the pen chosen; Draw turns drawing on. The toolbar fits.
         t = new_page(browser, url, "annotate", errors=errors, viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, device_scale_factor=2)
         assert t.evaluate("document.documentElement.scrollWidth <= innerWidth"), "annotate overflows on a phone"
