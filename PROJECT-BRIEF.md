@@ -10,8 +10,8 @@
 
 | Stage | Implementation and rationale | Boundary |
 | --- | --- | --- |
-| Arrival | [index.html](index.html) supplies semantic markup, [workspace.css](workspace.css) uses Grid and Flexbox, and [app.js](app.js) wires native controls. Static assets work without a build server. The welcome cat and paper plane disappear when a document opens. | The 17 guide directories are separate HTML entry points. Keep guide text, icons, deep links and the app synchronized. |
-| Discovery | A catalogue renders 18 buttons. Category and word matching run locally. The slash shortcut focuses search. The tool query parameter supports direct links without putting filenames in URLs. | Search is literal with a few synonyms. No remote search or account is necessary. |
+| Arrival | [index.html](index.html) supplies semantic markup, [workspace.css](workspace.css) uses Grid and Flexbox, and [app.js](app.js) wires native controls. Static assets work without a build server. The welcome cat and paper plane disappear when a document opens. | The 20 guide directories are separate HTML entry points. Keep guide text, icons, deep links and the app synchronized. |
+| Discovery | A catalogue renders 21 buttons. Category and word matching run locally. The slash shortcut focuses search. The tool query parameter supports direct links without putting filenames in URLs. | Search is literal with a few synonyms. No remote search or account is necessary. |
 | Choose or drop | The browser File API provides references to the selection. Type and extension checks prevent obvious mismatches. Compatible tools reuse the originals. File name, size and last-modified time screen repeat additions. | These checks cannot prove validity or uniqueness. Parsing still needs error handling. Switching tools discards that tool's working edits after confirmation when tracked changes exist. |
 | Inspect | [preview.js](preview.js) opens one selected PDF with PDF.js 3.11.174, lays out every page in a vertical scroll and draws only pages near the view, at CSS width × devicePixelRatio (capped at 16 MP per page). Zoom, resizing and the panel splitter redraw rather than stretch. It cancels stale draws and frees offscreen canvases. An image uses a temporary object URL. | The original preview is not a prediction of the exported result. Password-protected files need a known password. Dedicated editors render their own surfaces. |
 | Configure | Plain JavaScript builds controls and an explanation of the output. The user can check the page while changing the settings. Browser memory holds originals and edits. | Reloading loses the session. Opening the downloaded copy is currently necessary to chain edits. |
@@ -24,10 +24,13 @@ PDF.js reads page appearance, text and annotations. The Cantoo fork of pdf-lib 2
 
 | Tool | Approach and reason | What users need to know |
 | --- | --- | --- |
-| Merge PDFs | Copy included pages with pdf-lib in the selected file order. Avoids re-encoding every page. | Check bookmarks, forms and signatures. Whole-document features can change. |
-| Split PDF | Parse a page set and copy the selected pages into one PDF in source order. | Produces one subset. Use Organize for a different order. |
-| Remove pages | Compute the complement of the selected page set and copy the remaining pages. | Check the surviving page count before submission. |
-| Organize pages | Parse the requested order, append omitted pages and apply rotations using original page numbers. | A thumbnail reorder interface would make this easier to verify. |
+| Merge PDFs | Copy pages with pdf-lib in the order shown in the page grid, grouped by file. Avoids re-encoding every page. | Check bookmarks, forms and signatures. Whole-document features can change. |
+| Split PDF | Copy the ticked pages into one PDF, or cut at chosen points (or every page) into PDFs packed in a ZIP. | A ZIP cannot be applied to the workspace document. |
+| Remove pages | Copy every page not marked removed in the grid or the typed range. | Check the surviving page count before submission. |
+| Organize pages | A thumbnail grid ([pagetools.js](pagetools.js)) with drag, keyboard moves, rotate, delete, duplicate and blank pages; the typed order follows it. pdf-lib copies pages in the shown order and rotation. | Duplicated pages copy their resources, so the file grows. |
+| Add watermark | Draw Helvetica text or an embedded image with pdf-lib, optionally moved beneath the page content stream. | Text outside WinAnsi becomes an image. Below-content marks hide behind opaque artwork. |
+| Add page numbers | Draw Helvetica text per page at one of six spots, mapped through each page's rotation and crop box. | Latin characters only. Existing numbers are not detected. |
+| Protect PDF | pdf-lib (Cantoo) AES-256 (V5 R6) encryption with user and owner passwords and permission bits. | Lost passwords cannot be recovered; permission bits rely on the reader. |
 | Compress PDF | With a target, try a structural save first. If needed, render at successively lower scales and JPEG qualities. Without a target use the selected image quality and avoid a larger download. | Rasterization loses selectable text, links and fields. Lower quality can make fine print unreadable. KB uses 1,000 bytes. |
 | Unlock PDF | Use the supplied password in pdf-lib and copy pages to a new document. | Store the resulting unprotected copy carefully. Original signatures and interactive features may be lost. |
 | Fill PDF form | PDF.js maps widget annotations to positioned HTML inputs. pdf-lib writes answers and extra notes. Users can add text to a flat form. | Unsupported widgets, calculated totals, rotated pages, non-Latin text and existing digital signatures need careful checking. |
@@ -39,7 +42,7 @@ PDF.js reads page appearance, text and annotations. The Cantoo fork of pdf-lib 2
 | Scan to PDF | Find paper corners on a contrasting background, allow manual correction, straighten, even out shadows and place on A4 pages. | Weak edges can fool detection. The result is an image PDF. |
 | Resize passport photo | Crop or add borders in Canvas, optionally clean ink or add a name strip, then tune JPEG size. JPEG comment blocks can fill a minimum byte count. | Padding adds bytes without adding detail. Show this explicitly and verify portal acceptance. |
 | HEIC to JPG | Prefer native image decoding. Load heic-to 1.6.7 only when needed, then encode a JPEG. | Decoding may be expensive on mobile. Do not promise preserved metadata. |
-| Extract PDF text | Render pages and use Tesseract.js 5.1.1 in a worker with English, Hindi or both. Local recognition avoids sending scans away. | Output is plain text. Users should check names, dates and numbers against the image. |
+| Extract PDF text | Render pages and use Tesseract.js 5.1.1 in a worker with English, Hindi or both. Local recognition avoids sending scans away. Searchable PDF lays Tesseract's text-only PDF over each scanned page. | Users should check names, dates and numbers against the image. |
 | Compare documents | Compare PDF.js text strings. Empty extraction is reported separately to avoid a false match between scans. | Equal text does not imply equal layout or images. Whitespace and extraction order can cause differences. |
 | Form Pack | [forms.js](forms.js) describes official sources, dates, required files, dimensions and size bands. Name-based guesses can be corrected. Validate, resize or compress, then write a named ZIP without recompressing JPGs and PDFs. | Presets include SSC, UPSC, NEET, JEE, IBPS, PAN and passport tasks. Some checks remain manual. A passing check cannot guarantee portal approval. |
 
@@ -60,7 +63,7 @@ Priorities below are recommendations. They separate launch gates from growth wor
 
 ### P1 — Make repeat work faster
 
-1. Add a thumbnail strip with drag, keyboard reordering, removal and page ranges. Start with merge, split and organize.
+1. Done: a page grid with drag, keyboard reordering, removal and page ranges for merge, split, remove and organize.
 2. Keep the output in memory for “Use this result” and provide an explicit download-again action. Make original and result distinguishable. Offer a ZIP for multi-page images.
 3. Use native text extraction before OCR when appropriate. Show meaningful differences in Compare. Add Hindi interface copy and test mixed-script rendering.
 4. Split the large app controller into a tool registry, session state, renderer adapters and export jobs. Keep the current static delivery while these boundaries are established.
