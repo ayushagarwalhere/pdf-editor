@@ -653,7 +653,8 @@ const ShoshinPageTools = (() => {
     if (!stamp.fonts) { const {PDFDocument, StandardFonts} = PDFLib, doc = await PDFDocument.create(); stamp.fonts = {bold: await doc.embedFont(StandardFonts.HelveticaBold), regular: await doc.embedFont(StandardFonts.Helvetica)} }
     return stamp.fonts;
   }
-  const latin = (font, text) => { try { font.encodeText(text); return true } catch { return false } };
+  // pdf-lib writes "?" for characters outside WinAnsi instead of throwing, so check each character against the font's set.
+  const charsets = new WeakMap(), latin = (font, text) => { if (!charsets.has(font)) charsets.set(font, new Set(font.getCharacterSet())); const set = charsets.get(font); return [...text].every(ch => set.has(ch.codePointAt(0))) };
   const hex = value => { const n = parseInt(value.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255] };
   const num = (id, lo, hi, what) => { const v = +byId(id).value; if (!byId(id).value.trim() || !(v >= lo && v <= hi)) throw Error(`${what} must be between ${lo} and ${hi}.`); return v };
 

@@ -198,6 +198,13 @@ def main():
         assert len(out[1].search_for("DRAFT COPY")) > 4
         first = out[1].read_contents().decode("latin-1")
         assert first.index("DRAFT") < first.index("Sheet") if "Sheet" in first else True
+        # Text outside the standard font becomes a picture instead of question marks; accented Latin stays text.
+        page.uncheck("#wmTile")
+        for text, as_text in (("नमूना", False), ("Образец", False), ("Échantillon", True)):
+            page.fill("#wmText", text)
+            out = pdf(save(page))
+            assert "?" not in out[1].get_text(), (text, out[1].get_text())
+            assert (text in out[1].get_text()) == as_text and bool(out[1].get_images()) != as_text, (text, out[1].get_text(), out[1].get_images())
 
         # Page numbers: "Page n of N" bottom right, first page skipped.
         print("Page numbers", flush=True)
@@ -214,6 +221,11 @@ def main():
             assert len(hits) == 1, (i, out[i].get_text())
             r = hits[0]
             assert r.x1 > 595 - 40 and r.x1 < 595 - 20 and r.y1 > 842 - 40, r
+        # A template outside the standard font is refused with a clear message, not written as question marks.
+        page.select_option("#pnFormat", "custom")
+        page.fill("#pnTemplate", "पृष्ठ {n}")
+        page.eval_on_selector(".process", "e => e.click()")
+        page.wait_for_function("document.querySelector('#fileline').textContent.includes('Latin')")
 
         # Protect: needs the password, opens with it, and keeps the chosen permissions.
         print("Protect", flush=True)
