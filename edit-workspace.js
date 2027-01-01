@@ -165,7 +165,7 @@ window.ShoshinEditor = (() => {
           // Cap decoded pixels per page so deep zoom cannot exhaust a phone's memory.
           const px = Math.min(s * Math.min(devicePixelRatio || 1, 3), Math.sqrt(16e6 / (base.width * base.height)));
           const vp = page.getViewport({scale: px}), canvas = el('canvas', {className: 'ew-canvas', width: Math.ceil(vp.width), height: Math.ceil(vp.height), ariaHidden: 'true'});
-          await page.render({canvasContext: canvas.getContext('2d'), viewport: vp}).promise;
+          await page.render({canvasContext: canvas.getContext('2d', {willReadFrequently: true}), viewport: vp}).promise; // sampleColors reads it back
           if (doc !== display?.doc || s !== scale()) continue;
           slot.canvas.replaceWith(canvas); slot.canvas = canvas; slot.dirty = false;
         } catch (error) { if (doc === display?.doc && !/destroy|cancel|Transport/i.test(error.message)) help('Could not draw page ' + slot.num + ': ' + error.message) }
