@@ -13,6 +13,11 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+class Server(http.server.ThreadingHTTPServer):
+    request_queue_size = 64  # the default of 5 drops some of the browser's parallel requests on Windows
+    daemon_threads = True
+
+
 def make_files():
     doc = pymupdf.open()
     for i in range(3):
@@ -59,7 +64,7 @@ def make_files():
 
 def main():
     make_files()
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT)))
+    server = Server(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/"
     with sync_playwright() as p:

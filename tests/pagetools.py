@@ -134,6 +134,10 @@ def main():
         assert page.eval_on_selector_all("#fileList label", "all => all.map(e => e.firstChild.textContent)") == ["1. second.pdf", "2. five.pdf"]
         out = pdf(save(page))
         assert texts(out) == ["Second 2", "Second 3", "Sheet 1", "Second 1", "Sheet 2", "Sheet 3", "Sheet 4", "Sheet 5"], texts(out)
+        page.locator("#fileList select").nth(0).select_option("skip")
+        page.wait_for_selector(".pt-section.is-skipped")
+        page.eval_on_selector(".process", "e => e.click()")
+        page.wait_for_selector("#fileline:has-text('two or more')")
 
         # Split points make a ZIP with one PDF per part.
         print("Split points", flush=True)
