@@ -1,8 +1,9 @@
 /* Upload rules read from official notices. Each entry links to its source; update `checked` whenever you re-read it.
    Sizes are in KB. `px` is [width, height]. `exact: false` means the notice gives no pixel size, so ours is only a sensible default. */
 window.SHOSHIN_FORMS = (() => {
-  const checked = '19 Dec 2026';
+  const checked = '2027-01-01';
   const certificate = (id, label, required = false) => ({ id, label, kind: 'pdf', min: 50, max: 300, required });
+  // Closed 2026 application cycles stay here for provenance only.
   const neet = 'https://cdnbbsr.s3waas.gov.in/s37bc1ec1d9c3426357e69acd5bf320061/uploads/2026/02/202602231394640855.pdf';
   const jee = 'https://cdnbbsr.s3waas.gov.in/s3f8e59f4b2fe7c5705bf878bbd494ccdf/uploads/2026/10/202610241890224107.pdf';
   return [
@@ -47,6 +48,14 @@ window.SHOSHIN_FORMS = (() => {
     { id: 'passport', name: 'Indian passport', checked, source: 'https://mportal.passportindia.gov.in/pdf/Guidelines_for_ICAO_Compliant_Photographs_for_Passport_Applications.pdf',
       manual: ['Your face must fill 80–85% of the photo, on a white background.', 'The photo must not be altered by software, so only crop and resize it.', 'Applications from abroad also need a signature file. Check your mission\u2019s page for its size.'],
       files: [
-        { id: 'photo', label: 'Photo', kind: 'photo', px: [630, 810], exact: true, min: 10, max: 250, required: true, note: 'The pixel size is from Passport Seva. The 10–250 KB limit is from Indian consulates, for applications abroad.' } ] }
-  ];
+        { id: 'photo', label: 'Photo', kind: 'photo', px: [630, 810], exact: true, min: 10, max: 250, required: true, note: 'The pixel size is from Passport Seva. 10–250 KB is a suggested range only. Confirm your mission’s file limit before applying.' } ] }
+  ].filter(form => !['ssc','neet','ibps'].includes(form.id)).map(form => ({
+    ...form,
+    owner: 'Form Pack maintainer',
+    reviewBy: '2027-04-01',
+    files: form.files.map(spec => ({
+      ...spec,
+      basis: spec.kind === 'pdf' ? 'document' : form.id === 'pan' ? 'derived' : spec.exact ? 'specified' : 'suggested'
+    }))
+  }));
 })();

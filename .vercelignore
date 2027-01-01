@@ -1,0 +1,7 @@
+.design*/
+.github/
+tests/
+PROJECT-BRIEF.md
+README.md
+__pycache__/
+RELEASE.md

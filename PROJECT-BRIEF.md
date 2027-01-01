@@ -45,7 +45,7 @@ PDF.js reads page appearance, text and annotations. The Cantoo fork of pdf-lib 2
 | Extract PDF text | Render pages and use Tesseract.js 5.1.1 in a worker with English, Hindi or both. Local recognition avoids sending scans away. Searchable PDF lays Tesseract's text-only PDF over each scanned page. | Users should check names, dates and numbers against the image. |
 | Compare documents | Compare PDF.js text strings. Empty extraction is reported separately to avoid a false match between scans. | Equal text does not imply equal layout or images. Whitespace and extraction order can cause differences. |
 | Convert (Word, Excel, PowerPoint) | [convert.js](convert.js) unzips Office files with the browser's DecompressionStream and writes OOXML by hand. PDF input is read with PDF.js text positions (lines, paragraphs, columns); Office input is laid out again with pdf-lib in the standard fonts and previewed. | Layout is rebuilt, not copied: headers, footers, charts, SmartArt, themes and exact fonts are skipped or approximated. Other scripts become pictures with a note, never "?". |
-| Form Pack | [forms.js](forms.js) describes official sources, dates, required files, dimensions and size bands. Name-based guesses can be corrected. Validate, resize or compress, then write a named ZIP without recompressing JPGs and PDFs. | Presets include SSC, UPSC, NEET, JEE, IBPS, PAN and passport tasks. Some checks remain manual. A passing check cannot guarantee portal approval. |
+| Form Pack | [forms.js](forms.js) describes official sources, dates, required files, dimensions and size bands. Name-based guesses can be corrected. Validate, resize or compress, then write a named ZIP without recompressing JPGs and PDFs. | Presets include UPSC, JEE Main 2027, PAN and passport tasks. Some checks remain manual. A passing check cannot guarantee portal approval. |
 
 ## Release plan
 
@@ -53,13 +53,15 @@ Priorities below are recommendations. They separate launch gates from growth wor
 
 ### P0 — Before recommending Shoshin for important documents
 
+**Implementation update, 1 January 2027.** [Release checks](RELEASE.md) cover document geometry, browser-side privacy, offline use and active presets. The app adds review before direct redaction, signature, text edit, compression and flattened annotation downloads, keyboard placement and cooperative cancellation. The table below records acceptance criteria. Physical devices, screen readers, infrastructure settings and hosted rollback still need explicit verification.
+
 | Owner | Work | Exit check |
 | --- | --- | --- |
 | PDF engineering and QA | Establish a fixture library for rotated and cropped pages, multilingual names, scans, transparency, forms, locked, malformed and large documents. Include actual marked redaction cases and signature placement. | Open every output with an independent reader. Assert content, page count, coordinates and visual differences. Verify covered data cannot be extracted. Block unsupported edits with actionable messages. |
 | Frontend and performance | Limit decoded pixels and simultaneous pages across all editors. Release PDF workers and object URLs on replacement. Move CPU-heavy work to workers where practical. Add cancel, stage progress, retry and memory-limit messages. | On a representative low-memory Android device and iPhone, complete or safely decline a large job. Switching, cancellation and repeated runs leave no stale preview or wrong-file export. |
 | Product design and accessibility | Review the result before saving for irreversible transformations. Provide undo for redaction and edits, keyboard alternatives to pointer placement, a text alternative to canvas and accessible progress. | Complete open, change, review and save using touch, keyboard and a screen reader. Check zoom and long filenames in Safari, Chrome, Firefox and Edge. |
 | Security and privacy | Review dependency versions, notices and distribution obligations. Establish update ownership. Restrict resource origins and test document parsing with untrusted inputs. Document exactly what is cached, transmitted and logged. | Inspect network traffic across all workflows, including failures. No file content, filenames, passwords or extracted text in requests or telemetry. Test offline updates and cache cleanup. |
-| Release engineering | README describes Vercel while the repository also has a GitHub Pages workflow. Confirm the production host, root paths, canonical URLs and rollback procedure. Run checks in CI before production deployment. | A clean checkout passes automated tests with fixed dependency versions and local licensed fixtures. Staging deep links, service worker upgrades, offline use and rollback pass. |
+| Release engineering | Vercel serves the canonical deployment. The previous Pages workflow now runs release checks. Confirm the production host, root paths, canonical URLs and rollback procedure. Run checks in CI before production deployment. | A clean checkout passes automated tests with fixed dependency versions and local licensed fixtures. Staging deep links, service worker upgrades, offline use and rollback pass. |
 | Form content owner | Recheck each notice and date before the next application cycle. Mark inferred defaults and manual checks visibly. | Every active rule links to its source and has a review owner, expiry policy and boundary tests. Retire outdated presets. |
 
 ### P1 — Make repeat work faster
@@ -78,5 +80,5 @@ Consider a backend only for a validated service such as cross-device storage or 
 
 ## Verification and remaining uncertainty
 
-[tests/smoke.py](tests/smoke.py) drives Chromium through Playwright. It creates fixtures, checks downloads with PyMuPDF and Pillow, and exercises offline use. It currently fetches an external HEIC test fixture. See [README](README.md) for setup. Browser emulation and a homepage performance audit are useful regression checks. They do not establish real-device memory limits, document fidelity across arbitrary files, privacy compliance or end-to-end accessibility.
+[tests/smoke.py](tests/smoke.py) drives Chromium through Playwright. It creates fixtures, checks downloads with PyMuPDF and Pillow, and exercises offline use. The HEIC fixture is generated locally and included in tests/. See [README](README.md) for setup. Browser emulation and a homepage performance audit are useful regression checks. They do not establish real-device memory limits, document fidelity across arbitrary files, privacy compliance or end-to-end accessibility.
 

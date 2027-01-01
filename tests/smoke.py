@@ -85,7 +85,7 @@ def main():
         def run(tool, files, fields=None, wait=None):
             """Returns the downloads (as bytes) and the status line."""
             nonlocal page
-            print("Checking", tool, files, ascii(fields or {}), flush=True)
+            print("Checking", tool, flush=True)
             # Release workers and decoded image buffers between independent cases.
             if not offline:
                 page.context.close()
@@ -234,12 +234,12 @@ def main():
         # Form Pack guesses from whole words and the class number, and leaves unclear names to the person.
         page.goto(url + "?tool=form-pack")
         page.wait_for_selector(".process", state="attached")
-        page.select_option("#packForm", "neet")
+        page.select_option("#packForm", "jee")
         names = {
             "class 12 marksheet.jpg": "", "XII marksheet.pdf": "", "12th_certificate.pdf": "", "marksheet.pdf": "", "marksheet 10-03-2024.pdf": "",
-            "class 10 marksheet.jpg": "class-10-marksheet", "10th_marksheet.pdf": "class-10-marksheet", "Class-X-Certificate.pdf": "class-10-certificate", "class10 and class12 marksheet.pdf": "",
+            "class 10 marksheet.jpg": "class-10-certificate", "10th_marksheet.pdf": "class-10-certificate", "Class-X-Certificate.pdf": "class-10-certificate", "class10 and class12 marksheet.pdf": "",
             "bright_photo.jpg": "photo", "copyright.jpg": "", "designer.jpg": "", "leftover.jpg": "", "my_sign.jpg": "signature", "father signature.jpg": "",
-            "left_thumb.jpg": "left-hand-impressions", "right hand fingers.jpg": "right-hand-impressions", "aadhaar.pdf": "address-proof", "photo.pdf": "", "IMG_20241012.jpg": ""}
+            "left_thumb.jpg": "", "right hand fingers.jpg": "", "aadhaar.pdf": "", "photo.pdf": "", "IMG_20241012.jpg": ""}
         page.set_input_files("#file", [{"name": n, "mimeType": "application/pdf" if n.endswith("pdf") else "image/jpeg", "buffer": n.encode()} for n in names])
         guesses = dict(zip(names, page.eval_on_selector_all("#packFiles select", "all => all.map(e => e.value)")))
         assert guesses == names, {n: (guesses[n], names[n]) for n in names if guesses[n] != names[n]}
@@ -253,17 +253,17 @@ def main():
             assert archive.testzip() is None
             return archive, status, report
 
-        archive, status, report = pack("photo.webp my_sign.jpg page.jpg", "neet")
+        archive, status, report = pack("photo.webp my_sign.jpg page.jpg", "jee")
         assert {"photo.jpg", "signature.jpg", "checklist.txt"} == set(archive.namelist()), archive.namelist()
-        assert "FAIL page.jpg" in report and "FAIL Address proof: no file added" in report and "need attention" in status, report
+        assert "FAIL page.jpg" in report and "FAIL Class 10 certificate or marksheet: no file added" in report and "need attention" in status, report
         assert 10240 <= len(archive.read("signature.jpg")) <= 100000
         assert "(from: photo.webp)" in report and "(from: my_sign.jpg)" in archive.read("checklist.txt").decode(), report
         archive, status, report = pack("photo.webp my_sign.jpg", "upsc")
         assert status.startswith("Done."), (status, report)
         print(report)
-        archive, status, report = pack("class|10|marksheet.png text.pdf", "neet")
-        assert 51200 <= len(archive.read("class-10-marksheet.pdf")) <= 300000, report
-        assert len(pymupdf.open("pdf", archive.read("class-10-marksheet.pdf"))) == 1
+        archive, status, report = pack("class|10|marksheet.png text.pdf", "jee")
+        assert 51200 <= len(archive.read("class-10-certificate.pdf")) <= 300000, report
+        assert len(pymupdf.open("pdf", archive.read("class-10-certificate.pdf"))) == 1
 
         # Image formats.
         assert jpg(run("heic-to-jpg", "a.heic")).format == "JPEG"
@@ -489,6 +489,13 @@ def main():
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(url)
         page.evaluate("navigator.serviceWorker.ready")
+        cached = page.evaluate("""async () => {
+            const keys = (await caches.keys()).filter(k => k.startsWith('shoshin-'))
+            const entries = await (await caches.open(keys[0])).keys()
+            return entries.map(e=>new URL(e.url).pathname)
+        }""")
+        assert {"/processing.js", "/review.js", "/archive-worker.js"}.issubset(cached)
+        assert not any(path.endswith((".pdf", ".docx", ".heic")) for path in cached)
         page.wait_for_function("caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('shoshin-')).map(k => caches.open(k).then(c => c.match('/vendor/heic-to-1.6.7/heic-to.js'))))).then(hits => hits.some(Boolean))")
         context.set_offline(True)
         offline = True

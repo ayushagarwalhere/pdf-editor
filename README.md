@@ -22,7 +22,7 @@ Text replacements appear immediately on the PDF preview and have their own Undo/
 
 ## Tools
 
-**Form Pack** checks every file for an exam or ID form, fixes what it can and downloads one named ZIP. **Scan to PDF** turns phone photos into straight, clean A4 pages. The photo tool has presets for SSC, UPSC, NEET, JEE, IBPS, PAN and passport files.
+**Form Pack** checks every file for an exam or ID form, fixes what it can and downloads one named ZIP. **Scan to PDF** turns phone photos into straight, clean A4 pages. The photo tool has presets for UPSC, JEE Main 2027, PAN and passport files.
 
 Fill PDF form fields or type anywhere on a page, unlock PDFs with a known password and preview the unlocked copy in the browser, protect a PDF with an AES-256 password and print, copy and edit permissions, add a text or image watermark, add page numbers, merge and split PDFs, remove, reorder and rotate pages, compress a PDF to a target size in KB, convert JPG/PNG/WebP/HEIC images to PDF, render PDF pages as PNGs, add a typed, drawn or uploaded signature, flatten marked redactions, resize photos to exact pixels under a KB limit, convert HEIC and other images to JPG, OCR pages in English or Hindi as text or as a searchable PDF, and compare selectable PDF text.
 
@@ -60,12 +60,16 @@ Run `python tests/annotate.py` for Annotate PDF and drawn signatures: every anno
 
 Run `python tests/pagetools.py` for the page grid and the new tools: reorder by drag and by keyboard with output order and rotation checked, a two-file merge rearranged across files, split points producing a ZIP of the right PDFs, a watermark on the chosen pages only with extractable text, page numbers in the right corner with the first page skipped, Protect PDF (needs a password, opens with it, keeps the chosen permissions, AES-256) and a searchable OCR PDF found by PyMuPDF's search. It serves on port 8176; set `PORT` to change it.
 
-Run `python tests/convert.py` for the six Convert tools. It makes Word, Excel and PowerPoint fixtures with python-docx, openpyxl and python-pptx (installed if missing) and PDFs with PyMuPDF, then checks that text, a table value in the right cell, headings, bold, pictures and page or slide counts survive each direction, that every output opens in PyMuPDF, python-docx, openpyxl or python-pptx, that OCR fills in a scanned page, and that Hindi text is drawn as a picture with a clear note (or stops with a message) and never becomes "?".
+Run `python tests/convert.py` for the six Convert tools. It makes Word, Excel and PowerPoint fixtures with python-docx, openpyxl and python-pptx and PDFs with PyMuPDF, then checks that text, a table value in the right cell, headings, bold, pictures and page or slide counts survive each direction, that every output opens in PyMuPDF, python-docx, openpyxl or python-pptx, that OCR fills in a scanned page, and that Hindi text is drawn as a picture with a clear note (or stops with a message) and never becomes "?".
 
 Run `python tests/paragraph-flow.py` for mixed fonts/colors/sizes, downstream movement, page insertion, native annotations and original-page mapping. Run `python tests/paragraph-browser.py` for paragraph selection, continuation previews, auto-save and version history.
 
 
 Run `python tests/paragraph-flow.py` for mixed fonts/colors/sizes, downstream movement, page insertion, native annotations and original-page mapping. Run `python tests/paragraph-browser.py` for paragraph selection, continuation previews, auto-save and version history. Run `python tests/edit-workspace.py` for the on-page editor: multi-page rendering, in-place edits, delete, move, text boxes, white-out, find & replace all, undo/redo and the missing-glyph fallback.
+
+## Production checks
+
+See [release checklist](RELEASE.md) for the CI suites, browser compatibility checks, storage and privacy details, ownership and rollback. The local HEIC sample is synthetic. No remote fixture is needed. Use the pinned requirements for all tests.
 
 ## Hosting and SEO
 

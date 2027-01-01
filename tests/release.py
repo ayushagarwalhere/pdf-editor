@@ -1,11 +1,18 @@
 """Local fixture, export geometry, keyboard review, privacy and recovery checks."""
-import os
+import os, json
 import pathlib
 import threading
 import pymupdf
 from playwright.sync_api import sync_playwright
 from smoke import FX, ROOT, Quiet, Server
 from functools import partial
+
+
+class ProductionHeaders(Quiet):
+    def end_headers(self):
+        for header in json.loads((ROOT / "vercel.json").read_text())["headers"][0]["headers"]:
+            self.send_header(header["key"], header["value"])
+        super().end_headers()
 
 
 def main():
@@ -15,7 +22,7 @@ def main():
     page.set_cropbox(pymupdf.Rect(50, 100, 550, 700))
     page.set_rotation(90)
     doc.save(FX / "sensitive-739.pdf")
-    server = Server(("127.0.0.1", 0), partial(Quiet, directory=str(ROOT)))
+    server = Server(("127.0.0.1", 0), partial(ProductionHeaders, directory=str(ROOT)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/"
     with sync_playwright() as pw:
@@ -95,7 +102,8 @@ def main():
         page.wait_for_selector("#fileline:has-text('Cancelled')")
         assert len(downloads) == 2
         page.click(".process")
-        page.wait_for_function("document.querySelector('#textout').value.includes('PRIVATE-739')")
+        page.wait_for_selector("#textActions:not([hidden])", state="attached")
+        assert "PRIVATE-739" in page.input_value("#textout")
         assert not errors and not unsafe, (errors, unsafe)
         browser.close()
     server.shutdown()

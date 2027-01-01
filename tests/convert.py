@@ -1,12 +1,8 @@
 """Convert tools (PDF to and from Word, Excel and PowerPoint), run in a real browser.
 Fixtures are made here with python-docx, openpyxl, python-pptx and PyMuPDF; every output is opened with an independent reader."""
-import datetime, functools, http.server, io, os, pathlib, subprocess, sys, tempfile, threading
+import datetime, functools, http.server, io, os, pathlib, tempfile, threading
 
-try:
-    import docx, openpyxl, pptx
-except ImportError:
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "python-docx", "openpyxl", "python-pptx"])
-    import docx, openpyxl, pptx
+import docx, openpyxl, pptx
 import pymupdf
 from docx.enum.text import WD_BREAK
 from docx.shared import Inches, Pt, RGBColor
