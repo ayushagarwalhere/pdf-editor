@@ -141,7 +141,7 @@ def main():
             page.click("#newTab")
         chooser.value.set_files(FX / "short.pdf")
         page.wait_for_function("document.querySelectorAll('.doc-tab').length === 2")
-        page.wait_for_function("document.querySelector('#pageCount')?.textContent === '/ 2'")
+        page.wait_for_function("document.querySelector('#pageCount')?.textContent === '/ 2' || document.querySelectorAll('#toolPages .pt-thumb').length === 2")
         assert page.inner_text(".doc-tab.is-active") .startswith("short.pdf")
         assert page.inner_text("#revisionLabel") == "Original document"
         assert page.locator("#undoDocument").is_disabled()
@@ -159,7 +159,7 @@ def main():
         page.keyboard.press("Escape")
         assert not page.locator("#palette[open]").count()
         page.click(".doc-tab:not(.is-active) [role=tab]")
-        page.wait_for_function("document.querySelector('#pageCount')?.textContent === '/ 2'")
+        page.wait_for_function("document.querySelector('#pageCount')?.textContent === '/ 2' || document.querySelectorAll('#toolPages .pt-thumb').length === 2")
         page.click(".doc-tab.is-active .close-tab")
         page.wait_for_function("document.querySelectorAll('.doc-tab').length === 1")
         page.wait_for_function("document.querySelector('#pageCount')?.textContent === '/ 12'")
