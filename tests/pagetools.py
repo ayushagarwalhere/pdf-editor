@@ -48,8 +48,8 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
 
-        def fresh(tool, *names, viewport=None):
-            context = browser.new_context(service_workers="block", viewport=viewport or {"width": 1440, "height": 900})
+        def fresh(tool, *names, viewport=None, **extra):
+            context = browser.new_context(service_workers="block", viewport=viewport or {"width": 1440, "height": 900}, **extra)
             page = context.new_page()
             page.set_default_timeout(60000)  # the shared test laptop is slow under load
             page.route("**/ambient.js*", lambda r: r.abort())
@@ -91,6 +91,11 @@ def main():
         t = thumbs(page, 5)
         drag(page, t.nth(2), t.nth(0))
         page.wait_for_function("document.querySelector('#order').value === '3, 1-2, 4-5'")
+        # The keyboard acts on the focused page, not on the page the mouse just dragged.
+        t.nth(3).focus()
+        page.keyboard.press("r")
+        assert "rotated 90" in labels(page)[3] and "rotated" not in labels(page)[0], labels(page)
+        page.keyboard.press("Shift+R")
         t.nth(2).click()
         page.click(".pt-bar [data-act=right]")
         assert page.input_value("#rotateBy") == "90" and page.input_value("#rotatePages") == "2", (page.input_value("#rotateBy"), page.input_value("#rotatePages"))
@@ -250,9 +255,18 @@ def main():
         assert "invoice" in page.input_value("#textout")
 
         # Phone width: the grid fits without sideways scrolling.
-        page = fresh("organize", "five.pdf", viewport={"width": 390, "height": 844})
-        thumbs(page, 5)
+        page = fresh("organize", "five.pdf", viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+        t = thumbs(page, 5)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "grid overflows on a phone"
+        tops = page.eval_on_selector_all("#toolPages .pt-thumb", "all => all.map(e => Math.round(e.getBoundingClientRect().top))")
+        assert tops[0] == tops[1] == tops[2], tops
+        assert page.evaluate("(() => { const t = document.querySelector('.pt-thumb'), c = t.querySelector('.pt-check').getBoundingClientRect(), p = t.querySelector('.pt-paper').getBoundingClientRect(); return c.top >= p.bottom - 1 || c.right <= p.left + 1 })()"), "the check circle covers the page"
+        # A plain tap selects only that page; the check circle adds to the selection.
+        t.nth(0).tap()
+        t.nth(1).tap()
+        assert page.locator(".pt-thumb.is-selected").count() == 1 and "is-selected" in t.nth(1).get_attribute("class")
+        t.nth(2).locator(".pt-check").tap()
+        assert page.locator(".pt-thumb.is-selected").count() == 2
 
         assert not errors, errors
         browser.close()

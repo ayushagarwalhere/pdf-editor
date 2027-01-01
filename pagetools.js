@@ -72,10 +72,11 @@ const ShoshinPageTools = (() => {
   const included = () => grid.sections.filter(s => !host.leftOut().has(s.file));
   const visualSize = it => it.rot % 180 ? [it.h, it.w] : [it.w, it.h];
   const label = it => it.blank ? 'Blank page' : 'Page ' + (it.index + 1);
-  const targets = () => { const sel = items().filter(it => grid.selected.has(it.id)); return sel.length ? sel : items().filter(it => it.id === grid.focus) };
+  // From the keyboard, the focused page unless it is part of the selection.
+  const targets = key => { const sel = items().filter(it => grid.selected.has(it.id)); return sel.length && !(key && grid.focus != null && !grid.selected.has(grid.focus)) ? sel : items().filter(it => it.id === grid.focus) };
 
   function newGrid(name, panel) {
-    grid = {name, panel, sections: [], selected: new Set(), anchor: null, focus: null, splits: new Set(), size: matchMedia('(max-width: 640px)').matches ? 104 : 140, error: '', fieldErrors: {}, last: {}, ready: Promise.resolve(), view: null, fresh: true};
+    grid = {name, panel, sections: [], selected: new Set(), anchor: null, focus: null, splits: new Set(), size: matchMedia('(max-width: 640px)').matches ? 88 : 140, error: '', fieldErrors: {}, last: {}, ready: Promise.resolve(), view: null, fresh: true};
     const add = html => panel.querySelector('.process').insertAdjacentHTML('beforebegin', html);
     if (name === 'Split PDF') {
       add('<label>Output <select id="splitMode"><option value="selected">One PDF of the selected pages</option><option value="parts">A PDF for each part (ZIP)</option><option value="each">Every page as its own PDF (ZIP)</option></select></label><label id="splitAfterLabel" hidden>Split after pages <input id="splitAfter" placeholder="2, 5" aria-describedby="ptGridHint"></label>');
@@ -263,8 +264,8 @@ const ShoshinPageTools = (() => {
     g.changed = changed;
     g.render = render;
 
-    function act(name) {
-      const t = targets();
+    function act(name, key) {
+      const t = targets(key);
       if (name === 'all') { const every = items(); g.selected = new Set(g.selected.size === every.length ? [] : every.map(it => it.id)); return changed(g.selected.size ? 'All pages selected.' : 'Selection cleared.') }
       if (name === 'blank') {
         const after = t[t.length - 1] || items()[items().length - 1], s = g.sections.find(x => x.items.includes(after)) || g.sections[0];
@@ -297,7 +298,7 @@ const ShoshinPageTools = (() => {
     }
     // One step left or right through the whole list; a page that passes the end of a file joins the next file.
     function nudge(dir, steps = 1) {
-      const moving = targets();
+      const moving = targets(true);
       if (!moving.length) return;
       const ids = new Set(moving.map(it => it.id));
       for (let n = 0; n < steps; n++) {
@@ -352,9 +353,9 @@ const ShoshinPageTools = (() => {
         if (key === 'Enter' && !e.ctrlKey) g.selected = new Set([it.id]); else g.selected[g.selected.has(it.id) ? 'delete' : 'add'](it.id);
         g.anchor = it.id;
         changed(`${label(it)} ${g.selected.has(it.id) ? 'selected' : 'not selected'}.`);
-      } else if (key === 'Delete' || key === 'Backspace') { e.preventDefault(); act('delete') }
-      else if (key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); act(e.shiftKey ? 'left' : 'right') }
-      else if (key.toLowerCase() === 's' && !e.ctrlKey && byId('splitMode')?.value === 'parts') { e.preventDefault(); act('split') }
+      } else if (key === 'Delete' || key === 'Backspace') { e.preventDefault(); act('delete', true) }
+      else if (key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); act(e.shiftKey ? 'left' : 'right', true) }
+      else if (key.toLowerCase() === 's' && !e.ctrlKey && byId('splitMode')?.value === 'parts') { e.preventDefault(); act('split', true) }
       else if (key.toLowerCase() === 'a' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); g.selected = new Set(all.map(x => x.id)); changed('All pages selected.') }
       else if (key === 'Escape' && g.selected.size) { e.preventDefault(); g.selected.clear(); changed('Selection cleared.') }
     });
@@ -422,7 +423,7 @@ const ShoshinPageTools = (() => {
         if (d.button) { const it = items().find(x => x.id === d.id); g.selected = new Set([it.id]); g.focus = it.id; g.anchor = it.id; act(d.button.dataset.act); return }
         const it = items().find(x => x.id === d.id);
         if (e.shiftKey) selectRange(it, e.ctrlKey || e.metaKey);
-        else if (e.ctrlKey || e.metaKey || d.touch || d.check) { g.selected[g.selected.has(it.id) ? 'delete' : 'add'](it.id); g.anchor = it.id }
+        else if (e.ctrlKey || e.metaKey || d.check) { g.selected[g.selected.has(it.id) ? 'delete' : 'add'](it.id); g.anchor = it.id } // on touch the check circle adds pages; a plain tap replaces the selection
         else { g.selected = new Set([it.id]); g.anchor = it.id }
         g.focus = it.id;
         changed();

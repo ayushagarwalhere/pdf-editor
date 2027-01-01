@@ -17,7 +17,8 @@
 .pt-file b{overflow-wrap:anywhere;min-width:0}
 .pt-file span{color:var(--muted);white-space:nowrap;margin-right:auto}
 .pt-file button{width:34px;height:34px;border-radius:8px;border:1px solid #c9d0e0;background:white;font-size:16px}
-.pt-pages{display:flex;flex-wrap:wrap;gap:14px 10px;align-items:flex-start;min-height:60px;padding:4px;border-radius:12px}
+.pt-pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--pt-size),1fr));justify-items:center;gap:14px 10px;align-items:start;min-height:60px;padding:4px;border-radius:12px}
+.pt-pages:has(.pt-gap){display:flex;flex-wrap:wrap;align-items:flex-start}
 .pt-section.drop-end .pt-pages{outline:2px dashed var(--blue);outline-offset:2px}
 .pt-thumb{position:relative;width:var(--pt-size);display:grid;gap:6px;justify-items:center;padding:6px;border-radius:10px;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation;outline:none}
 .pt-thumb:focus-visible{outline:3px solid #2655bf;outline-offset:1px}
@@ -33,7 +34,7 @@
 .pt-label{display:grid;justify-items:center;line-height:1.25;text-align:center;max-width:100%}
 .pt-label b{font-size:14px;font-variant-numeric:tabular-nums}
 .pt-label small{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
-.pt-check{position:absolute;top:10px;left:10px;width:22px;height:22px;border-radius:50%;border:2px solid #9aa5c2;background:#fffe;cursor:pointer;opacity:0;transition:opacity var(--fast)}
+.pt-check{position:absolute;bottom:4px;left:4px;width:22px;height:22px;border-radius:50%;border:2px solid #9aa5c2;background:#fffe;cursor:pointer;opacity:0;transition:opacity var(--fast)}
 .pt-thumb:is(:hover,.is-selected,.is-focus) .pt-check{opacity:1}
 @media(hover:none){.pt-check{opacity:1}}
 .pt-thumb.is-selected .pt-check{background:var(--blue);border-color:var(--blue)}
