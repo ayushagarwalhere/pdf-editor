@@ -261,6 +261,20 @@ def main():
             t.click("#downloadCurrent")
         current = pymupdf.open("pdf", pathlib.Path(d.value.path()).read_bytes())
         assert sum(len(list(pg.annots())) for pg in current) == 11
+
+        # Coming back, the marks Annotate wrote are editable again, and they are written once.
+        t.select_option("#switch", "Annotate PDF")
+        t.wait_for_selector("#toolPages .an-layer[data-page='3']", state="attached")
+        t.wait_for_function("document.querySelectorAll('#annotList li').length === 11")
+        assert items(t) == 11 and not t.is_visible(".an-empty")
+        tool(t, "eraser")
+        t.mouse.click(*screen(t, 2, 100, 530))
+        assert items(t) == 10
+        t.locator("#annotList button", has_text="Green box").click()
+        assert t.locator(".an-selbox").count() == 1
+        out = download(t)
+        names = [out.xref_get_key(a.xref, "NM")[1] for pg in out for a in pg.annots()]
+        assert len(names) == 10 and len(set(names)) == 10, names
         t.context.close()
 
         # Rotated page: a rectangle lands where it was drawn on screen.

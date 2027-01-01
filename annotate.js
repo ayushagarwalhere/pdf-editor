@@ -133,8 +133,8 @@
   const say = text => { if (S) S.status.textContent = text };
   const drawMode = () => S.host.classList.contains('draw-mode');
 
-  async function open({doc, toolPages, panel, mount, pageLayer, changed}) {
-    S = {doc, host: toolPages, panel, changed, pages: new Map(), annots: [], hist: [[]], hi: 0, tool: 'select', sel: null, drag: null, edit: null, lastKey: '', lastAt: 0};
+  async function open({doc, toolPages, panel, mount, pageLayer, changed, marks = []}) {
+    S = {doc, host: toolPages, panel, changed, pages: new Map(), annots: clone(marks), hist: [clone(marks)], hi: 0, base: marks.length, tool: 'select', sel: null, drag: null, edit: null, lastKey: '', lastAt: 0};
     buildBar(toolPages);
     buildPanel(panel);
     setTool('select');
@@ -550,7 +550,7 @@
     S.bar.querySelector('[data-act=undo]').disabled = S.hi <= 0;
     S.bar.querySelector('[data-act=redo]').disabled = S.hi >= S.hist.length - 1;
     S.bar.querySelector('[data-act=delete]').disabled = !S.sel;
-    S.changed?.(S.annots.length);
+    S.changed?.(S.hi); // steps away from what the file already holds
     if (message) say(message);
   }
   function props() {
@@ -623,8 +623,10 @@
   /* ---------- export ---------- */
   async function save(data) {
     if (S?.edit) finishEdit(true);
-    if (!S?.annots.length) throw Error('Add an annotation first.');
-    const L = PDFLib, pdf = await L.PDFDocument.load(data), pages = pdf.getPages(), ctx = pdf.context, N = n => L.PDFName.of(n);
+    if (!S?.annots.length && !S?.base) throw Error('Add an annotation first.');
+    const L = PDFLib, pdf = await L.PDFDocument.load(data);
+    ours(pdf); // the session holds these now, so they are written once below
+    const pages = pdf.getPages(), ctx = pdf.context, N = n => L.PDFName.of(n);
     const flatten = document.getElementById('annotFlatten')?.checked, author = document.getElementById('annotAuthor')?.value.trim() || 'You';
     const font = S.annots.some(a => a.type === 'text') ? await pdf.embedFont(L.StandardFonts.Helvetica) : null, ok = new Map();
     const encodable = ch => { if (!ok.has(ch)) { try { font.encodeText(ch); ok.set(ch, true) } catch { ok.set(ch, false) } } return ok.get(ch) };
@@ -657,6 +659,7 @@
       dict.set(N('M'), date);
       dict.set(N('CreationDate'), date);
       dict.set(N('NM'), L.PDFString.of(a.id));
+      dict.set(N('ShoshinAnnot'), L.PDFHexString.fromText(JSON.stringify({...a, page: undefined, rot: pg.getRotation().angle})));
       if (TEXTY.has(a.type)) dict.set(N('QuadPoints'), ctx.obj(a.quads.flatMap(([x0, y0, x1, y1]) => [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].flatMap(toUser))));
       else if (a.type === 'note') { dict.set(N('Name'), N('Comment')); dict.set(N('Open'), ctx.obj(false)) }
       else if (a.type === 'text') { dict.set(N('DA'), L.PDFString.of(`/Helv ${num(a.size)} Tf ${num(r)} ${num(g)} ${num(b)} rg`)); dict.set(N('BS'), ctx.obj({W: 0})); dict.set(N('Q'), ctx.obj(0)) }
@@ -671,7 +674,37 @@
     return [await pdf.save(), flatten ? `Done. ${n} mark${n === 1 ? ' is' : 's are'} now part of the pages.` : `Done. ${n} annotation${n === 1 ? '' : 's'} saved as PDF comments you can still edit in other PDF apps.`];
   }
 
-  window.ShoshinAnnotate = {open, save, count: () => S?.annots.length || 0};
+  // Marks Shoshin wrote carry their editable model in /ShoshinAnnot. This takes them off the pages and returns them.
+  function ours(pdf) {
+    const L = PDFLib, ctx = pdf.context, key = L.PDFName.of('ShoshinAnnot'), found = [];
+    pdf.getPages().forEach((pg, i) => {
+      const list = pg.node.Annots(), here = [];
+      for (let j = (list?.size() || 0) - 1; j >= 0; j--) {
+        const ref = list.get(j), dict = ctx.lookup(ref), raw = dict instanceof L.PDFDict && dict.lookup(key);
+        if (!raw?.decodeText) continue;
+        let m;
+        try { m = JSON.parse(raw.decodeText()) } catch { continue }
+        // shortcut: a page rotated since export keeps its marks as plain annotations; convert the points if users rotate then re-annotate often
+        if (!SUBTYPE[m?.type] || m.rot !== pg.getRotation().angle || !/^#[0-9a-f]{6}$/i.test(m.color) || !Number.isFinite(m.width) || !Number.isFinite(m.opacity) || ![m.quads || m.rect || m.pts].flat(2).every(Number.isFinite) || (m.type === 'text' && !Number.isFinite(m.size))) continue;
+        delete m.rot; m.page = i + 1; m.text = String(m.text || ''); m.id = String(m.id);
+        list.remove(j);
+        if (ref instanceof L.PDFRef) ctx.delete(ref);
+        here.unshift(m);
+      }
+      found.push(...here);
+    });
+    return found;
+  }
+  // Opens the file for Annotate: our own marks become editable again and leave the rendered page, so they are not drawn twice.
+  async function extract(data) {
+    try {
+      const pdf = await PDFLib.PDFDocument.load(data), marks = ours(pdf);
+      if (marks.length) return {data: await pdf.save(), marks};
+    } catch {} // pdf.js may still open what pdf-lib cannot
+    return {data, marks: []};
+  }
+
+  window.ShoshinAnnotate = {open, save, extract, count: () => S?.annots.length || 0};
 
   /* ---------- drawn signature ---------- */
   // A pad for Add a signature: smooth strokes from mouse, finger or pen, exported as a cropped transparent PNG.
