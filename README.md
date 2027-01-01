@@ -24,13 +24,17 @@ Text replacements appear immediately on the PDF preview and have their own Undo/
 
 **Form Pack** checks every file for an exam or ID form, fixes what it can and downloads one named ZIP. **Scan to PDF** turns phone photos into straight, clean A4 pages. The photo tool has presets for SSC, UPSC, NEET, JEE, IBPS, PAN and passport files.
 
-Fill PDF form fields or type anywhere on a page, unlock PDFs with a known password and preview the unlocked copy in the browser, merge and split PDFs, remove, reorder and rotate pages, compress a PDF to a target size in KB, convert JPG/PNG/WebP/HEIC images to PDF, render PDF pages as PNGs, add typed signature text, flatten marked redactions, resize photos to exact pixels under a KB limit, convert HEIC and other images to JPG, OCR pages in English or Hindi, and compare selectable PDF text.
+Fill PDF form fields or type anywhere on a page, unlock PDFs with a known password and preview the unlocked copy in the browser, merge and split PDFs, remove, reorder and rotate pages, compress a PDF to a target size in KB, convert JPG/PNG/WebP/HEIC images to PDF, render PDF pages as PNGs, add a typed, drawn or uploaded signature, flatten marked redactions, resize photos to exact pixels under a KB limit, convert HEIC and other images to JPG, OCR pages in English or Hindi, and compare selectable PDF text.
+
+**Annotate PDF** ([annotate.js](annotate.js)) marks up every page in the continuous viewer: highlight, underline and strike-through (dragged across text, they snap to the text lines; elsewhere they draw a box), sticky notes, free text, rectangles, ellipses, lines, arrows, a freehand pen and an eraser, with a colour palette, stroke width and opacity. Select moves and resizes marks; Undo/Redo, Delete and Escape work from the keyboard, and the side panel lists every comment with a jump to its page. The download holds real PDF annotations (Highlight, Underline, StrikeOut, Text, FreeText, Square, Circle, Line with arrow endings, Ink), each with its own appearance, author, date and comment, so other PDF apps show them and can still edit them. **Flatten annotations** burns them into the page content instead. Every tool has a shortcut letter, and choosing a tool from the keyboard places one on the current page for the arrow keys to move. On touch screens pages scroll until **Draw** is turned on. Free text uses Helvetica, so it takes Latin characters only; annotations already in the PDF are shown but cannot be edited here.
+
+Signatures can also be drawn with a mouse, finger or pen. The drawing is kept as a cropped transparent PNG and is remembered for the browser session only when **Remember for this session** is ticked; typing a name stays the keyboard route.
 
 ## Processing and privacy
 
 PDF-Lib handles PDF editing and generation, PDF.js renders pages, Canvas handles image conversion and redaction, and Tesseract.js performs OCR in a Web Worker. PDF and image contents stay in the browser. Processing libraries and OCR language files are served from `vendor/`, so no outside server is contacted. A service worker (`sw.js`) keeps the tools working offline after the first visit; OCR works offline after it has been used once in that language. The site uses no database or sign-in.
 
-Some tools have limits: redaction rasterizes the pages you mark, and compression rasterizes pages only when a KB target cannot be met by re-encoding images; signatures are typed text or an image on one selected page and are not certificate-backed; OCR returns text rather than a searchable PDF; comparison checks extracted text only; HEIC conversion uses heic-to (LGPL-3.0) when the browser cannot decode HEIC; password-protected PDFs must go through Unlock PDF first, which needs the password. Review output and the target form's requirements before using it.
+Some tools have limits: redaction rasterizes the pages you mark, and compression rasterizes pages only when a KB target cannot be met by re-encoding images; signatures are typed, drawn or uploaded marks on one selected page and are not certificate-backed; OCR returns text rather than a searchable PDF; comparison checks extracted text only; HEIC conversion uses heic-to (LGPL-3.0) when the browser cannot decode HEIC; password-protected PDFs must go through Unlock PDF first, which needs the password. Review output and the target form's requirements before using it.
 
 ## Form rules
 
@@ -38,13 +42,15 @@ Upload limits live in `forms.js`, read from the official notices linked there. W
 
 ## Tests
 
-`pip install -r tests/requirements.txt && playwright install chromium`, then `python tests/smoke.py`. It runs all 18 tools in a real browser and checks the downloaded files, text extraction and scanned OCR, live text replacements, applied document history, undo/redo, mobile overflow, and offline processing. Set `CHROMIUM_PATH` to use an existing Chrome installation. Test cases use separate browser contexts to release workers and image buffers between operations.
+`pip install -r tests/requirements.txt && playwright install chromium`, then `python tests/smoke.py`. It runs the other 18 tools in a real browser and checks the downloaded files, text extraction and scanned OCR, live text replacements, applied document history, undo/redo, mobile overflow, and offline processing. Set `CHROMIUM_PATH` to use an existing Chrome installation. Test cases use separate browser contexts to release workers and image buffers between operations.
 
 Run `python tests/text-switch.py` to verify automatic tool switching, unsupported-glyph draft retention and undo/redo. Run `python tests/native-text.py` to verify standard and embedded-font replacement with an independent PDF reader, including graphics, links and form fields. The latter uses Arial on Windows or DejaVu Sans on Linux; set `PDF_TEST_FONT` for another TrueType fixture.
 
 Run `python tests/reflow.py` for split runs, line wrapping, following-text placement, graphic collisions and embedded-font checks. Run `python tests/reflow-browser.py` for native live preview, user column width, selectable export, automatic retention and mobile layout.
 
 Run `python tests/viewer.py` for sharp continuous rendering, page jump, the resizable panel, document tabs and the tool palette.
+
+Run `python tests/annotate.py` for Annotate PDF and drawn signatures: every annotation type exported with the right subtype, page, position, colour and a visible appearance (checked with PyMuPDF), flatten, undo/redo, eraser, keyboard placement and nudging, a rotated page, version history and auto-save, signatures drawn by mouse and by touch placed on page 3, and touch scrolling with Draw off. It serves the site on port 8175 (set `PORT` to change it).
 
 Run `python tests/paragraph-flow.py` for mixed fonts/colors/sizes, downstream movement, page insertion, native annotations and original-page mapping. Run `python tests/paragraph-browser.py` for paragraph selection, continuation previews, auto-save and version history.
 

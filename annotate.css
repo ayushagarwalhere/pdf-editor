@@ -1,0 +1,67 @@
+/* Annotate PDF toolbar, page marks and side list, and the drawn-signature pad. */
+.an-bar{flex-direction:column;align-items:stretch;gap:6px}
+.an-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-width:0}
+.an-tools,.an-group,.an-swatches{display:flex;flex-wrap:wrap;align-items:center;gap:2px}
+.an-tools{padding:2px;border:1px solid var(--line);border-radius:10px;background:white}
+.an-bar button{display:inline-flex;align-items:center;justify-content:center;min-height:38px;min-width:38px;padding:0 6px;border-radius:8px;color:var(--ink)}
+.an-bar button:hover:not(:disabled){background:#eef1ff;color:var(--blue)}
+.an-bar button:disabled{opacity:.4;cursor:default}
+.an-bar button[aria-pressed=true]:not(.draw-toggle):not(.an-swatch){background:#e4e8ff;color:var(--blue);box-shadow:inset 0 0 0 1px #c4cbfb}
+.an-bar svg{width:19px;height:19px}
+.an-bar .draw-toggle{min-height:38px;padding:0 14px;margin-left:auto}
+.an-bar .an-swatch{min-width:30px;min-height:30px;width:30px;height:30px;padding:0;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px #0000002e}
+.an-bar .an-swatch:hover:not(:disabled){background:var(--c)}
+.an-bar .an-swatch[aria-pressed=true]{box-shadow:0 0 0 2px white,0 0 0 4px var(--blue)}
+.an-custom{position:relative;width:30px;height:30px;border-radius:50%;overflow:hidden;background:conic-gradient(red,#ff0,lime,aqua,blue,#f0f,red);box-shadow:inset 0 0 0 1px #0000002e}
+.an-custom input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;border:0;padding:0}
+.an-bar select{border:1px solid #bcc5d8;border-radius:8px;padding:6px;background:white;font-size:14px;min-height:38px}
+.an-bar input[type=range]{width:96px}
+.an-style.is-idle :is(.an-swatches,label:not(.an-page)){opacity:.45}
+.an-opacity-out{min-width:38px;font-variant-numeric:tabular-nums;font-weight:400;color:var(--muted)}
+.an-page{margin-left:auto}
+.an-page input{width:56px}
+.an-count{font-weight:400;color:var(--muted)}
+.an-props{padding:6px 8px;border-radius:10px;background:#f3f5ff}
+.an-props[hidden]{display:none}
+.an-kind{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.an-comment{flex:1 1 220px}
+.an-comment input{flex:1;min-width:0;width:auto!important;text-align:left!important}
+.an-status{margin:0;font-size:14px;color:var(--muted);min-height:20px}
+.an-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;fill:none;stroke:none;mix-blend-mode:multiply}
+.an-item{pointer-events:visiblePainted;cursor:pointer;outline:none}
+.an-item .an-hit{fill:none;stroke:transparent;pointer-events:stroke}
+.an-item .an-box{fill:transparent;pointer-events:all}
+.an-item text{white-space:pre;pointer-events:none}
+.an-item.is-editing,.an-ghost{pointer-events:none}
+.an-item.is-editing{visibility:hidden}
+#toolPages:is([data-an-tool=highlight],[data-an-tool=underline],[data-an-tool=strike],[data-an-tool=rect],[data-an-tool=ellipse],[data-an-tool=line],[data-an-tool=arrow],[data-an-tool=pen]) .an-item{pointer-events:none}
+#toolPages:not([data-an-tool=select]):not([data-an-tool=eraser]) .an-layer{cursor:crosshair}
+#toolPages:is([data-an-tool=note],[data-an-tool=text]) .an-layer{cursor:copy}
+#toolPages[data-an-tool=eraser] .an-item:hover{filter:drop-shadow(0 0 2px #b4233a)}
+#toolPages.draw-mode .an-layer{touch-action:none}
+.an-selbox{position:absolute;outline:1.5px dashed var(--blue);outline-offset:2px;pointer-events:none}
+.an-handle{position:absolute;right:-9px;bottom:-9px;width:14px;height:14px;border-radius:3px;background:var(--blue);border:2px solid white;box-shadow:0 1px 3px #14204a55;pointer-events:auto;cursor:nwse-resize;touch-action:none}
+.an-edit{position:absolute;z-index:5;margin:0;padding:1px 2px;border:0;border-radius:3px;box-shadow:0 0 0 1.5px var(--blue),0 4px 16px #14204a2e;background:#fffffff2;font-family:Helvetica,Arial,sans-serif;line-height:1.2;resize:none;overflow:hidden;width:auto;min-width:9em;field-sizing:content}
+.an-edit-note{width:min(240px,60%);padding:8px;font-size:15px;background:#fffbe0;min-height:72px}
+.an-list h3{font-size:15px;margin:6px 0}
+.an-list ol{list-style:none;margin:0;padding:0;display:grid;gap:4px;max-height:40svh;overflow:auto}
+.an-entry{display:grid;grid-template-columns:auto 1fr;gap:0 8px;width:100%;text-align:left;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:white;font-size:14px}
+.an-entry:hover,.an-entry.is-selected{border-color:#c4cbfb;background:#f3f5ff}
+.an-entry span:last-child{grid-column:2;color:var(--muted);overflow-wrap:anywhere}
+.an-entry span:last-child:empty{display:none}
+.an-dot{width:10px;height:10px;border-radius:50%;background:var(--c);margin-top:4px;box-shadow:inset 0 0 0 1px #0003}
+.an-empty{font-size:14px;color:var(--muted);margin:0}
+.an-panel{display:grid;gap:12px;width:100%}
+.side .an-panel label.check{display:flex;align-items:flex-start;gap:8px}
+.side .an-panel label.check input{width:auto;margin-top:3px}
+@media(max-width:520px){.an-bar button{min-width:36px;min-height:36px;padding:0 4px}.an-bar .draw-toggle{margin-left:0}.an-page{margin-left:0}}
+/* drawn signature */
+.sig-draw{display:grid;gap:8px}
+.sp-title{font-weight:600;font-size:14px}
+.sig-pad{display:block;width:100%;aspect-ratio:3/1;border:1px dashed #9aa5bf;border-radius:10px;background:white;touch-action:none;cursor:crosshair}
+.sp-row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.side .sp-row label{display:flex;align-items:center;gap:6px}
+.side .sp-row select{width:auto}
+.sp-row button{min-height:40px;padding:0 12px;border:1px solid #bcc5d8;border-radius:8px;background:white;font-weight:600}
+.side .sig-draw label.check{display:flex;align-items:flex-start;gap:8px}
+.side .sig-draw label.check input{width:auto;margin-top:3px}
