@@ -1,0 +1,4 @@
+/* Convert tools: the "converts well / does not convert" note in the tool panel. */
+.cv-note{grid-column:1/-1;display:grid;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--pale)}
+.cv-note p{margin:0;font-size:14px;color:var(--muted)}
+.cv-note strong{display:block;color:var(--ink);font-size:14px}

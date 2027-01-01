@@ -18,7 +18,10 @@
     ['SIGN','Add a signature','Type, draw or upload a signature and place it on a PDF page','pdf'], ['FORM','Fill PDF form','Type into form fields or anywhere on a page','pdf'], ['EDIT','Edit PDF text','Replace selectable text in a PDF page','pdf'], ['PDF','Redact a PDF','Mark areas to permanently remove from the output','pdf'],
     ['IMG','Resize passport photo','Photos, signatures and thumbprints for exam forms','image'], ['JPG','HEIC to JPG','Convert iPhone photos to JPG','image'],
     ['OCR','Extract PDF text','Recognize English or Hindi text, or make a searchable PDF','pdf'], ['DIFF','Compare documents','Choose two PDFs to compare text','pdf','multiple'], ['NOTE','Annotate PDF','Highlight, comment, draw and add shapes on any page','pdf'],
-    ['MARK','Add watermark','Stamp text or a logo on pages','pdf','','stamp confidential draft logo'], ['123','Add page numbers','Number pages in the header or footer','pdf','','paginate footer header bates count'], ['LOCK','Protect PDF','Add a password and set permissions','pdf','','password encrypt lock secure aes']
+    ['MARK','Add watermark','Stamp text or a logo on pages','pdf','','stamp confidential draft logo'], ['123','Add page numbers','Number pages in the header or footer','pdf','','paginate footer header bates count'], ['LOCK','Protect PDF','Add a password and set permissions','pdf','','password encrypt lock secure aes'],
+    ['DOCX','PDF to Word','Turn a PDF into an editable Word document','pdf','','pdf to word docx doc convert editable'], ['DOCX','Word to PDF','Save a Word document as a PDF','docx','','word to pdf docx doc convert'],
+    ['XLSX','PDF to Excel','Pull tables from a PDF into a spreadsheet','pdf','','pdf to excel xlsx xls spreadsheet table convert'], ['XLSX','Excel to PDF','Print spreadsheet sheets to a PDF','xlsx','','excel to pdf xlsx xls spreadsheet convert'],
+    ['PPTX','PDF to PowerPoint','Put each PDF page on a slide','pdf','','pdf to powerpoint pptx ppt slides convert'], ['PPTX','PowerPoint to PDF','Save slides as a PDF','pptx','','powerpoint to pdf pptx ppt slides presentation convert']
   ];
   let current = definitions[2], files = [], toolChosen = false;
   const input = document.getElementById('file'), drop = document.getElementById('drop'), controls = document.getElementById('controls');
@@ -29,9 +32,10 @@
     if(kind) status.classList.add('status-'+kind);
   };
   let signaturePng=null,signatureUrl='',signaturePageCount=0,photoImage=null,photoImageUrl='',photoPreviewSeq=0,scans=[],packRows=[],leftOut=new Set(),fill=null,textPageCount=0,selectedTextItem=null;const signaturePositions=new Map(),textEdits=new Map();
-  const toolInputAccept = d => d[3] === 'any' ? '.pdf,.jpg,.jpeg,.png,.webp,.heic,application/pdf,image/*' : d[3] === 'pdf' ? '.pdf,application/pdf' : '.jpg,.jpeg,.png,.webp,.heic,image/*';
+  const office = ShoshinConvert.types; // Word, Excel and PowerPoint inputs of the Convert tools
+  const toolInputAccept = d => office[d[3]] ? office[d[3]].accept : d[3] === 'any' ? '.pdf,.jpg,.jpeg,.png,.webp,.heic,application/pdf,image/*' : d[3] === 'pdf' ? '.pdf,application/pdf' : '.jpg,.jpeg,.png,.webp,.heic,image/*';
   const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name), isImage = f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|hei[cf])$/i.test(f.name);
-  const fitsTool = (f, d) => d[3] === 'any' ? isPdf(f) || isImage(f) : d[3] === 'pdf' ? isPdf(f) : isImage(f);
+  const fitsTool = (f, d) => office[d[3]] ? office[d[3]].fits(f) : d[3] === 'any' ? isPdf(f) || isImage(f) : d[3] === 'pdf' ? isPdf(f) : isImage(f);
   new MutationObserver(()=>status.classList.toggle('selection',status.textContent===status.dataset.selection))
     .observe(status,{childList:true});
   const byId = id => document.getElementById(id);
@@ -65,7 +69,7 @@
     'Resize passport photo':'Download JPG', 'HEIC to JPG':'Download JPG',
     'Merge PDFs':'Merge and download', 'Compress PDF':'Compress and download',
     'Unlock PDF':'Download unlocked PDF', 'Add a signature':'Download signed PDF', 'Protect PDF':'Download protected PDF',
-    'Edit PDF text':'Download edited PDF', 'Fill PDF form':'Download filled PDF', 'Annotate PDF':'Download annotated PDF'
+    'Edit PDF text':'Download edited PDF', 'Fill PDF form':'Download filled PDF', 'Annotate PDF':'Download annotated PDF', ...ShoshinConvert.actions
   };
   const buttonText = () => current[1]==='Extract PDF text'&&byId('ocrOut')?.value==='pdf' ? 'Make searchable PDF' : actions[current[1]] || 'Download PDF';
   const canKeep = d => files.every(f => fitsTool(f,d)) &&
@@ -97,7 +101,7 @@
     byId('choose').querySelector('span').textContent = loaded ? (input.multiple ? 'Add files' : 'Replace file') : input.multiple ? 'Choose files' : 'Choose file';
     byId('dropTitle').textContent = loaded ? (files.length === 1 ? files[0].name : files.length+' files selected') : input.multiple ? 'Drop your files here' : 'Drop your file here';
     byId('formats').textContent = loaded ? kb(files.reduce((sum,f)=>sum+f.size,0)) :
-      !toolChosen || current[3]==='any' ? 'PDF, JPG, PNG, WebP and HEIC' : current[3]==='pdf' ? 'PDF documents' : 'JPG, PNG, WebP and HEIC';
+      !toolChosen || current[3]==='any' ? 'PDF, JPG, PNG, WebP and HEIC' : office[current[3]] ? office[current[3]].label : current[3]==='pdf' ? 'PDF documents' : 'JPG, PNG, WebP and HEIC';
     toolSelect.replaceChildren(new Option('Choose a tool…',''));
     toolSelect.firstChild.disabled = true;
     for(const d of catalogue) if(canKeep(d)) toolSelect.add(new Option(d[1],d[1]));
@@ -169,7 +173,7 @@
         status.textContent='Text file download started.';
       };
     }
-    const go = document.createElement('button'); go.className='choose process'; go.textContent=buttonText(); go.onclick=()=>process(); controls.append(go);if(!['Form Pack','PDF pages to images','Extract PDF text','Compare documents'].includes(d[1])){const apply=document.createElement('button');apply.type='button';apply.id='applyDocument';apply.className='apply-document';apply.textContent='Apply to document';apply.title='Keep this result in the workspace, then choose another tool';apply.onclick=()=>process(true);controls.append(apply)}ShoshinPageTools.controls(d[1],controls);
+    const go = document.createElement('button'); go.className='choose process'; go.textContent=buttonText(); go.onclick=()=>process(); controls.append(go);if(!['Form Pack','PDF pages to images','Extract PDF text','Compare documents',...ShoshinConvert.tools].includes(d[1])){const apply=document.createElement('button');apply.type='button';apply.id='applyDocument';apply.className='apply-document';apply.textContent='Apply to document';apply.title='Keep this result in the workspace, then choose another tool';apply.onclick=()=>process(true);controls.append(apply)}ShoshinPageTools.controls(d[1],controls);ShoshinConvert.controls(d[1],controls);
     if(d[1]==='Edit PDF text'){document.getElementById('textReplacement').oninput=saveTextReplacement;document.getElementById('textColumnWidth').oninput=saveTextReplacement;document.getElementById('flowParagraph').onchange=saveTextReplacement;document.getElementById('selectParagraph').onclick=selectWholeParagraph;signHelp.textContent='Click text on the page to edit it in place.'}
     if(d[1]==='Add a signature'){const modeSelect=document.getElementById('signatureMode'),upload=document.getElementById('signatureImage'),useSignature=blob=>{signaturePng=blob;if(signatureUrl)URL.revokeObjectURL(signatureUrl);signatureUrl=blob?URL.createObjectURL(blob):'';updateSignatureMarker()},pad=ShoshinSignaturePad(document.getElementById('drawSignatureLabel'),blob=>{if(modeSelect.value==='draw')useSignature(blob)});modeSelect.onchange=()=>{const mode=modeSelect.value;document.getElementById('typedSignatureLabel').hidden=mode!=='typed';document.getElementById('imageSignatureLabel').hidden=mode!=='image';document.getElementById('drawSignatureLabel').hidden=mode!=='draw';document.getElementById('signatureHint').textContent=mode==='image'?'Upload a dark signature on a light background. Click the PDF to place it.':mode==='draw'?'Draw in the box, then click the PDF page to place it.':'Type a name, then click the PDF page to place it.';useSignature(null);if(mode==='draw')pad.emit();else if(mode==='image'&&upload.files[0])upload.onchange({target:upload})};if(pad.remembered){modeSelect.value='draw';modeSelect.onchange()}document.getElementById('signature').oninput=updateSignatureMarker;document.getElementById('signaturePage').onchange=()=>{const n=+document.getElementById('signaturePage').value||1,r=toolView?.slot(n)?.getBoundingClientRect(),v=toolPages.getBoundingClientRect();if(!r||r.bottom<=v.top||r.top>=v.bottom)toolView?.goTo(n);updateSignatureMarker()};document.getElementById('signatureImage').onchange=async e=>{if(e.target.files[0]){try{signaturePng=await removeSignatureBackground(e.target.files[0]);if(signatureUrl)URL.revokeObjectURL(signatureUrl);signatureUrl=URL.createObjectURL(signaturePng);updateSignatureMarker();status.textContent='Signature background removed. Click the PDF to place it.'}catch(err){status.textContent=err.message}}};}
     if (d[1] === 'Compare documents') controls.insertAdjacentHTML('beforeend','<textarea id="textout" rows="5" readonly placeholder="Results appear here"></textarea>');
@@ -210,7 +214,7 @@
   byId('help').onclick = () => explain('How it works','Open a PDF or image to preview it, or pick a tool first. Select a tool that fits your files, check its settings and save a copy. Edits save into your document automatically when you switch to a compatible tool. Apply to document saves immediately. Undo and Redo restore applied document versions. Download current saves the version shown; unapplied settings are saved only by the tool’s download action. Open several documents as tabs; each keeps its own versions. Shortcuts: Ctrl+K find a tool, Ctrl+O open a file, Ctrl+Z and Ctrl+Y undo and redo, Ctrl+plus and Ctrl+minus zoom, Ctrl+0 fit width, left and right arrows change page in the preview.');
 
   // Each entry maps to the tool definition above.
-  const groups = ['Forms','Convert','Organize','Organize','Optimize','Organize','Protect','Organize','Convert','Convert','Forms','Forms','Edit','Protect','Forms','Convert','Edit','Edit','Edit','Edit','Edit','Protect'];
+  const groups = ['Forms','Convert','Organize','Organize','Optimize','Organize','Protect','Organize','Convert','Convert','Forms','Forms','Edit','Protect','Forms','Convert','Edit','Edit','Edit','Edit','Edit','Protect','Convert','Convert','Convert','Convert','Convert','Convert'];
   const paths = [
     'M4 7h6l2 2h9v11H4z M7 7V3h11v6 M9 14l2 2 4-4',
     'M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M2 12h20M8 8h8M8 16h8',
@@ -232,9 +236,12 @@
     'M3 4h7v16H3zM14 4h7v16h-7zM6 9h1m10 0h1M6 13h1', 'M4 4h16v11l-5 5H4zM15 20v-5h5M8 9h8M8 13h4',
     'M4 3h11l5 5v13H4zM14 3v6h6M12 10q-3.5 4-3.5 6.5a3.5 3.5 0 0 0 7 0Q15.5 14 12 10',
     'M4 3h16v18H4zM9 17h6M11 8l1.5-1v6',
-    'M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM9 11h6v5H9zM10 11V9a2 2 0 0 1 4 0v2'
+    'M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM9 11h6v5H9zM10 11V9a2 2 0 0 1 4 0v2',
+    'M4 3h9l4 4v5M13 3v4h4M4 3v18h7M14 15l1.5 6 1.5-4 1.5 4 1.5-6', 'M7 3h10v18H7zM10 14l2-5 2 5m-3.2-2h2.4M3 7h3m-1-2 1 2-1 2',
+    'M4 3h9l4 4v5M13 3v4h4M4 3v18h7M13 14h8v7h-8zM13 17.5h8M17 14v7', 'M3 4h18v16H3zM3 9h18M3 14h18M9 4v16M15 4v16',
+    'M4 3h9l4 4v5M13 3v4h4M4 3v18h7M13 14h8v6h-8zM17 20v2', 'M3 4h18v12H3zM12 16v4m-4 0h8M8 12l3-3 2 2 3-3'
   ];
-  const catalogue = [2,3,4,12,18,10,19,20,8,7,5,9,11,0,14,1,13,6,21,16,15,17].map(i=>definitions[i]);
+  const catalogue = [2,3,4,12,18,10,19,20,8,7,5,9,22,23,24,25,26,27,11,0,14,1,13,6,21,16,15,17].map(i=>definitions[i]);
   let filter = 'All tools';
   const search = byId('search');
   function filterTools(){
@@ -271,15 +278,16 @@
   });
   byId('clearSearch').onclick=()=>{filter='All tools';search.value='';filterTools();search.focus()};
   filterTools();
-  const deepLinks={fill:'Fill PDF form',unlock:'Unlock PDF','form-pack':'Form Pack',scan:'Scan to PDF',organize:'Organize pages',merge:'Merge PDFs',split:'Split PDF',compress:'Compress PDF',remove:'Remove pages','images-to-pdf':'Images to PDF','pdf-to-images':'PDF pages to images',signature:'Add a signature','edit-text':'Edit PDF text',redact:'Redact a PDF','photo-resize':'Resize passport photo','heic-to-jpg':'HEIC to JPG',ocr:'Extract PDF text',compare:'Compare documents',annotate:'Annotate PDF',watermark:'Add watermark','page-numbers':'Add page numbers',protect:'Protect PDF'};
+  const deepLinks={fill:'Fill PDF form',unlock:'Unlock PDF','form-pack':'Form Pack',scan:'Scan to PDF',organize:'Organize pages',merge:'Merge PDFs',split:'Split PDF',compress:'Compress PDF',remove:'Remove pages','images-to-pdf':'Images to PDF','pdf-to-images':'PDF pages to images',signature:'Add a signature','edit-text':'Edit PDF text',redact:'Redact a PDF','photo-resize':'Resize passport photo','heic-to-jpg':'HEIC to JPG',ocr:'Extract PDF text',compare:'Compare documents',annotate:'Annotate PDF',watermark:'Add watermark','page-numbers':'Add page numbers',protect:'Protect PDF','pdf-to-word':'PDF to Word','word-to-pdf':'Word to PDF','pdf-to-excel':'PDF to Excel','excel-to-pdf':'Excel to PDF','pdf-to-powerpoint':'PDF to PowerPoint','powerpoint-to-pdf':'PowerPoint to PDF'};
   const requested=new URLSearchParams(location.search).get('tool');
   document.getElementById('choose').onclick=()=>input.click(); input.onchange=()=>{const list=[...input.files];input.value='';setFiles(list)};
   function setFiles(list){
     if(busy || !list.length) return;
     setStatusKind();
-    const target = toolChosen ? current : definitions[0];
+    const target = toolChosen ? current : definitions[0], officeTool = !toolChosen && ShoshinConvert.toolFor(list);
+    if(officeTool){pick(definitions.find(d=>d[1]===officeTool)).then(()=>{if(toolChosen&&current[1]===officeTool)setFiles(list)});return}
     if(list.some(f=>!fitsTool(f,target))){
-      status.textContent = target[3]==='pdf' ? 'This tool needs a PDF file.' : target[3]==='image' ? 'This tool needs an image file.' : 'Choose PDFs or images only.';
+      status.textContent = office[target[3]] ? office[target[3]].needs : target[3]==='pdf' ? 'This tool needs a PDF file.' : target[3]==='image' ? 'This tool needs an image file.' : 'Choose PDFs or images only.';
       return;
     }
     if(!input.multiple && list.length>1){status.textContent='Choose one file at a time.';return}
@@ -315,6 +323,7 @@
       'Form Pack':renderPack, 'Scan to PDF':prepareScans, 'Fill PDF form':prepareFill, 'Annotate PDF':prepareAnnotate
     };
     if(ShoshinPageTools.prepares(name))prepare[name]=()=>ShoshinPageTools.prepare(name);
+    if(ShoshinConvert.prepares(name))prepare[name]=()=>ShoshinConvert.prepare(name);
     if(prepare[name] && name!=='Form Pack') reader.close();
     else reader.open(files,files.length-list.length);
     if(byId('fileList'))renderFileList();
@@ -350,7 +359,7 @@
     'Add watermark':'Adds your text or image to the chosen pages as shown in the preview. Text stays selectable; the original content is kept.',
     'Add page numbers':'Adds a page number to each chosen page at the spot shown in the preview. Numbers are real, selectable text.',
     'Protect PDF':'Saves an AES-256 encrypted copy that needs your password to open. Nobody can recover a forgotten password, so keep it safe.',
-    'Compare documents':'Checks whether text extracted from two PDFs matches. It does not compare page layout or images.'
+    'Compare documents':'Checks whether text extracted from two PDFs matches. It does not compare page layout or images.', ...ShoshinConvert.describe
   };
   function updateChangeSummary(){const p=document.getElementById('changeText');if(!p)return;let text=changeDescriptions[current[1]]||'Choose a tool to see how it changes your file.';if(current[1]==='Split PDF'||current[1]==='Remove pages'){const value=document.getElementById('range')?.value;if(value)text+=(current[1]==='Split PDF'?` Keeping pages ${value}.`:` Removing pages ${value}.`) }if(current[1]==='Compress PDF'){const level=COMPRESS[document.getElementById('compressLevel')?.value];const kb=document.getElementById('targetKb')?.value;if(kb)text=`Makes the PDF ${kb} KB or smaller at the best quality that fits. Text stays selectable only if the PDF fits without converting pages to images.`;else if(level)text+=` Images at up to ${level.dpi} dpi, JPEG quality ${Math.round(level.q*100)}%.`}if(current[1]==='Resize passport photo'){const w=document.getElementById('width')?.value||413,h=document.getElementById('height')?.value||531,q=document.getElementById('quality')?.value||.9;const maxSize=document.getElementById('maxKb')?.value;text=`Resizes to ${w} × ${h} pixels without stretching and exports a JPEG at ${maxSize?`up to ${Math.round(+q*100)}% quality, ${maxSize} KB or smaller`:`${Math.round(+q*100)}% quality`}.`}if(current[1]==='Add a signature'){const page=document.getElementById('signaturePage')?.value||1,mode=({image:'your uploaded signature image',draw:'your drawn signature'})[document.getElementById('signatureMode')?.value]||'your typed signature';text=`Adds ${mode} to page ${page} at the placement shown in the preview.`}if(current[1]==='Edit PDF text'){const count=[...textEdits.values()].reduce((n,m)=>n+m.size,0);text=selectedTextItem?`Page ${selectedTextItem.page}: “${selectedTextItem.item.str}” will be replaced with “${document.getElementById('textReplacement')?.value??selectedTextItem.item.str}”. ${count} text change${count===1?'':'s'} queued.`:count?`${count} change${count===1?'':'s'} queued. Download, or switch tools to keep ${count===1?'it':'them'} in the document.`:'Click text on the page to edit it, or add a text box.'}if(current[1]==='Extract PDF text'){const lang=document.getElementById('ocrLang')?.selectedOptions[0]?.text;if(lang)text+=` Recognition language: ${lang}.`}p.textContent=text}
   // KB means 1000 bytes here, so a result also fits forms that count 1024.
@@ -378,6 +387,7 @@
   const toolPages=byId('toolPages');
   function closeToolPages(keepBar){toolPages.classList.remove('draw-mode');if(!keepBar)document.querySelector('.page-tools')?.remove();toolView?.destroy();if(toolDoc?.own)toolDoc.doc.destroy().catch(()=>{});toolView=toolDoc=null;toolPages.hidden=true;signStage.hidden=false;signStage.append(signatureMarker,signatureTextMarker)}
   async function openToolPages(doc,{own=false,...options}){closeToolPages(true);toolDoc={doc,own};signStage.hidden=true;toolPages.hidden=false;const view=toolView=(options.mount||mountPdfPages)(toolPages,doc,{label:'PDF page',...options});await view.ready;return view}
+  ShoshinConvert.init({files:()=>files,open:openToolPages});
   ShoshinPageTools.init({files:()=>files,leftOut:()=>leftOut,applying:()=>applying,open:openToolPages,moveFile(from,to){files.splice(to,0,...files.splice(from,1));if(byId('fileList'))renderFileList()}});
   function pageLayer(slot,n){const layer=document.createElement('div');layer.className='page-layer';layer.dataset.page=n;slot.append(layer);return layer}
   function updateSignatureMarker(){const page=+(document.getElementById('signaturePage')?.value||1);if(!signaturePositions.has(page))signaturePositions.set(page,[.5,.5]);const pos=signaturePositions.get(page),layer=toolView?.slot(page)?.querySelector('.page-layer'),imageMode=document.getElementById('signatureMode')?.value!=='typed';if(layer)layer.append(signatureMarker,signatureTextMarker);signatureMarker.style.left=signatureTextMarker.style.left=pos[0]*100+'%';signatureMarker.style.top=signatureTextMarker.style.top=pos[1]*100+'%';signatureMarker.style.display=layer&&imageMode&&signatureUrl?'block':'none';if(imageMode&&signatureUrl)signatureMarker.src=signatureUrl;signatureTextMarker.style.display=layer&&!imageMode?'block':'none';signatureTextMarker.textContent=document.getElementById('signature')?.value||'Your signature';updateChangeSummary()}
@@ -560,6 +570,7 @@
   async function unlockPdf(file,password){const data=await bytes(file);let locked=false;try{await PDFDocument.load(data)}catch(e){if(!/encrypted/i.test(e.message))throw e;locked=true}if(!locked)throw Error('This PDF is not locked, so there is nothing to remove.');if(!password)throw Error('Enter the password for this PDF first.');let src;try{src=await PDFDocument.load(data,{password})}catch(e){throw Error('That did not open the PDF. Check capital letters and try again.')}const out=await PDFDocument.create();(await out.copyPages(src,src.getPageIndices())).forEach(p=>out.addPage(p));return out.save()}
   async function process(applyToDocument=false){if(busy)return;if(!files.length){input.click();return}applying=applyToDocument;pendingResult=null;setBusy(true);controls.after(status);setStatusKind('working');status.textContent="Processing on this device…";const btn=controls.querySelector('.process');btn.disabled=true;btn.textContent='Working…';let done='Done. Your result is ready.';try{const name=current[1],used=files.filter(f=>!leftOut.has(f));if(name==='Images to PDF'&&!used.length)throw Error('Every image is set to be left out. Keep at least one.');if(name==='Merge PDFs'&&used.length<2)throw Error('Choose two or more PDFs to merge.');
     if(ShoshinPageTools.handles(name)){const r=await ShoshinPageTools.run(name);download(r.blob,r.name);done=r.done}
+    else if(ShoshinConvert.handles(name)){const r=await ShoshinConvert.run(name);download(r.blob,r.name);done=r.done}
     else if(name==='Form Pack')done=await buildPack();
     else if(name==='Scan to PDF'){if(!scans.length||scans.length!==files.length)throw Error('Your photos are still opening. Wait a moment and try again.');const used=scans.filter(x=>x.edges!=='skip');if(!used.length)throw Error('Every photo is set to be left out. Keep at least one.');const pages=used.map(finishScan),limit=kbLimit('targetKb'),{data,note}=limit?await fitPages(pages,limit):{data:await rasterPdf(pages,2.4,[.82],Infinity),note:''};download(new Blob([data],{type:'application/pdf'}),'shoshin-scan.pdf');done=`Done. ${pages.length} page${pages.length===1?'':'s'}, ${kb(data.length)}.${note}`}
     else if(name==='Fill PDF form'){const data=await fillPdf(files[0]);download(new Blob([data],{type:'application/pdf'}),files[0].name.replace(/\.pdf$/i,'')+'-filled.pdf');done='Done. Open the PDF and check every answer before you send it.'}
