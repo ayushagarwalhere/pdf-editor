@@ -104,6 +104,9 @@ def main():
             keep = lambda d: got.append(d)
             page.on("download", keep)
             page.eval_on_selector(".process", "e => e.click()")
+            page.wait_for_function("document.querySelector('#review').open || !document.querySelector('.process').disabled", timeout=120000)
+            if page.locator("#review").is_visible():
+                page.click("#saveReview")
             page.wait_for_function("!document.querySelector('.process').disabled", timeout=120000)
             page.wait_for_timeout(300)
             page.remove_listener("download", keep)
@@ -272,7 +275,7 @@ def main():
         assert not run("merge", "text.pdf")[0]
         assert [p.get_text().strip() for p in pdf(run("split", "text.pdf", {"range": "3, 1"}))] == ["Page 1", "Page 3"]
         assert len(pdf(run("remove", "text.pdf", {"range": "2"}))) == 2
-        assert tuple(pdf(run("redact", "text.pdf"))[0].rect)[2:] == (595, 842)
+        assert "Mark at least one" in run("redact", "text.pdf")[1]
         assert "Asha" in pdf(run("signature", "text.pdf", {"signature": "Asha"}))[0].get_text()
         assert pdf(run("signature", "text.pdf", {"signature": "आशा"}))[0].get_images()
         assert len(run("pdf-to-images", "text.pdf")[0]) == 3
@@ -394,6 +397,7 @@ def main():
         assert page.input_value("#textReplacement") == "Changed"
         with page.expect_download() as download:
             page.eval_on_selector(".process", "e => e.click()")
+            page.click("#saveReview")
         edited = pymupdf.open("pdf", pathlib.Path(download.value.path()).read_bytes())
         assert len(edited) == 3
         assert edited[1].get_text().strip() == "Page 2"

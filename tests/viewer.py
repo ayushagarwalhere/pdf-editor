@@ -37,6 +37,8 @@ def wait_sharp(page, sel="#paper"):
 def download(page, selector):
     with page.expect_download() as d:
         page.eval_on_selector(selector, "e => e.click()")
+        if selector == ".process" and page.evaluate("""['Redact a PDF','Add a signature','Edit PDF text','Compress PDF'].includes(document.querySelector('#selectedTool').textContent) || !!document.querySelector('#annotFlatten')?.checked"""):
+            page.click("#saveReview")
     return d.value
 
 
@@ -301,6 +303,16 @@ def main():
         touch([(200, 480 - i * 40) for i in range(11)])
         t.wait_for_function("document.querySelector('#toolPages').scrollTop > 100")
         assert t.locator("#toolPages .redact-box").count() == 0, "a swipe drew a box"
+        # Let the native fling finish before the next gesture.
+        t.evaluate("""new Promise(resolve => {
+            const scroll = document.querySelector('#toolPages')
+            let last = -1, stationary = 0
+            const timer = setInterval(() => {
+                stationary = last === scroll.scrollTop ? stationary+1 : 0
+                last = scroll.scrollTop
+                if (stationary >= 6) { clearInterval(timer); resolve(true) }
+            }, 60)
+        })""")
         t.fill("#redactPage", "3")
         t.dispatch_event("#redactPage", "change")
         t.eval_on_selector("#toolPages", "e => e.scrollIntoView({block: 'start'})")
@@ -310,7 +322,7 @@ def main():
         assert box["y"] < 300, box
         x, y = box["x"] + box["width"] * .2, max(box["y"], 0) + 60
         touch([(x + i * 20, y + i * 6) for i in range(8)])
-        assert t.locator("#toolPages .page-layer[data-page='3'] .redact-box").count() == 1
+        t.wait_for_selector("#toolPages .page-layer[data-page='3'] .redact-box", timeout=4000)
         out = pymupdf.open("pdf", pathlib.Path(download(t, ".process").path()).read_bytes())
         assert dark_pixels(out, 2) > 50 and dark_pixels(out, 0) < 50
         assert download(t, ".process").suggested_filename == "long-redacted.pdf"

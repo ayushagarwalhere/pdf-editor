@@ -208,7 +208,26 @@ function createReader(isPdf, openImage) {
   // Steps land on round percentages of actual size, not multiples of the fit width.
   const step = dir => { const now = zoom * ratio * 100, next = dir > 0 ? STEPS.find(z => z > now + 1) : STEPS.filter(z => z < now - 1).pop(); if (next) setZoom(next / 100 / ratio) };
 
+  const alternative = byId('pageText'), text = alternative.querySelector('div');
+  let original, readVersion = 0;
+  async function readPage() {
+    const version = ++readVersion;
+    text.textContent = '';
+    if (!original || !alternative.open) return;
+    try {
+      const page = await original.getPage(viewer?.page || 1);
+      const content = await page.getTextContent();
+      if (version === readVersion) text.textContent = content.items.map(item=>item.str).join(' ').trim() || 'No selectable text. Use Extract PDF text for scans.';
+    } catch {
+      if (version === readVersion) text.textContent = 'Unable to read the text on this page.';
+    }
+  }
+  alternative.ontoggle = readPage;
   function close() {
+    original = null;
+    alternative.hidden = true;
+    alternative.open = false;
+    readPage();
     turn++;
     viewer?.destroy();
     task?.destroy().catch(() => {});
@@ -222,6 +241,7 @@ function createReader(isPdf, openImage) {
   }
 
   function onPage(n, total) {
+    readPage();
     if (document.activeElement !== jump) jump.value = n;
     jump.max = total;
     count.textContent = '/ ' + total;
@@ -269,6 +289,8 @@ function createReader(isPdf, openImage) {
         task = Processing.pdf({data, isEvalSupported: false});
         const doc = await task.promise;
         if (turn !== token) return;
+        original = doc;
+        alternative.hidden = false;
         byId('pages').hidden = byId('zoomTools').hidden = false;
         viewer = mountPdfPages(paper, doc, {label: 'Original PDF page', onPage, onZoom: showZoom});
         await viewer.ready;

@@ -35,6 +35,8 @@ def near(a, b, tol=2):
 def download(page, selector=".process"):
     with page.expect_download() as d:
         page.eval_on_selector(selector, "e => e.click()")
+        if selector == ".process" and page.evaluate("""['Redact a PDF','Add a signature','Edit PDF text','Compress PDF'].includes(document.querySelector('#selectedTool').textContent) || !!document.querySelector('#annotFlatten')?.checked"""):
+            page.click("#saveReview")
     return pymupdf.open("pdf", pathlib.Path(d.value.path()).read_bytes())
 
 

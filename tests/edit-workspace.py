@@ -26,6 +26,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 def export(page):
     with page.expect_download() as download:
         page.click('.process')
+        page.click('#saveReview')
     return pymupdf.open(download.value.path())
 
 
