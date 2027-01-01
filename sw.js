@@ -1,6 +1,6 @@
 /* Keeps Shoshin working without a connection. Pages and scripts come from the network first, so updates show at once.
    Files in /vendor/ never change (their folder names carry the version), so they come from the cache first. */
-const CACHE = 'shoshin-v11';
+const CACHE = 'shoshin-v12';
 const SHELL = ['/', '/forms.js', '/imaging.js', '/app.js', '/text-engine.js', '/paragraph-flow.js', '/edit-workspace.js', '/annotate.js', '/pagetools.js', '/workspace.css', '/edit-workspace.css', '/annotate.css', '/pagetools.css', '/preview.js', '/assets/mark.svg', '/assets/lucky.webp',
   '/vendor/cantoo-pdf-lib-2.11.1/pdf-lib.min.js', '/vendor/pdfjs-3.11.174/pdf.min.js', '/vendor/pdfjs-3.11.174/pdf.worker.min.js', '/vendor/heic-to-1.6.7/heic-to.js'];
 
