@@ -227,7 +227,7 @@ const ShoshinPageTools = (() => {
           t.tabIndex = g.focus === it.id ? 0 : -1;
           const moved = it.blank || it.index !== pos - 1 || g.name === 'Merge PDFs';
           t.querySelector('.pt-label b').textContent = it.deleted ? (g.name === 'Remove pages' ? 'Removed' : 'Deleted') : String(pos);
-          t.querySelector('.pt-label small').textContent = (moved || it.deleted ? label(it) : '') + (it.rot ? ` · ${it.rot}°` : '') + (parts && !it.deleted ? ` · part ${part}` : '');
+          t.querySelector('.pt-label small').textContent = [moved || it.deleted ? label(it) : '', it.rot ? `${it.rot}°` : '', parts && !it.deleted ? `part ${part}` : ''].filter(Boolean).join(' · ');
           t.setAttribute('aria-label', `${label(it)}${g.name === 'Merge PDFs' ? ' of ' + it.file.name : ''}${it.deleted ? ', deleted' : `, position ${pos}`}${it.rot ? `, rotated ${it.rot}°` : ''}${parts && !it.deleted ? `, part ${part}` : ''}`);
           row.append(t);
           if (parts && it !== all[all.length - 1]) {

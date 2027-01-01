@@ -1,6 +1,8 @@
 /* Page grid (Organize, Remove, Split, Merge) and the watermark, page number and protect panels. */
-.pt-root{--pt-size:140px;min-height:100%}
-.pt-bar{position:sticky;top:-16px;z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-16px -16px 14px;padding:10px 16px;background:#eef1f8f2;border-bottom:1px solid var(--line);backdrop-filter:blur(6px)}
+.pt-root{--pt-size:140px;--pt-pad:16px;min-height:100%}
+@media(max-width:960px){.pt-root{--pt-pad:10px}}
+/* --pt-pad matches #toolPages padding in workspace.css, so the bar spans the scroller edge to edge. */
+.pt-bar{position:sticky;top:calc(-1*var(--pt-pad));z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:calc(-1*var(--pt-pad)) calc(-1*var(--pt-pad)) 14px;padding:10px var(--pt-pad);background:#eef1f8f2;border-bottom:1px solid var(--line);backdrop-filter:blur(6px)}
 .pt-bar button{font-size:14px;padding:7px 10px;border-radius:8px;border:1px solid #c9d0e0;background:white;min-height:36px;white-space:nowrap}
 .pt-bar button:hover{border-color:var(--blue)}
 .pt-zoom{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);margin-left:auto}
