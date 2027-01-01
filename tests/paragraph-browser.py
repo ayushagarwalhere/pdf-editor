@@ -18,10 +18,10 @@ try:
         page.goto(f'http://127.0.0.1:{server.server_port}/?tool=edit-text');page.set_input_files('#file',folder/'source.pdf');page.locator('.pdf-text-choice').first.click();page.click('#selectParagraph')
         assert page.input_value('#textReplacement')=='Plain bold words and italic',page.input_value('#textReplacement')
         page.fill('#textReplacement',text);page.fill('#textColumnWidth','240');page.wait_for_selector('.sign-help:has-text("Live PDF preview")',timeout=60000)
-        assert page.locator('#flowNext').is_enabled()
-        page.click('#flowNext');page.wait_for_selector('.sign-help:has-text("Continuation preview")',timeout=60000)
-        assert page.locator('#signStage').evaluate("e=>e.classList.contains('preview-continuation')")
-        page.click('#flowPrev');page.wait_for_selector('.sign-help:has-text("Live PDF preview")',timeout=60000)
+        # Continuation pages appear in the editor's page scroll, labelled with their source page.
+        page.wait_for_selector('.ew-page.is-continuation',state='attached')
+        assert page.locator('.ew-page').count()>2 and 'continues page 1' in page.locator('.ew-page.is-continuation').first.inner_text()
+        assert page.locator('.ew-page').last.locator('.pdf-text-choice').count()==1  # original page 2 keeps its editable text
         page.select_option('#switch','Extract PDF text');page.wait_for_selector('#textout',timeout=60000)
         with page.expect_download() as download:page.click('#downloadCurrent')
         out=pymupdf.open(download.value.path());assert len(out)>2

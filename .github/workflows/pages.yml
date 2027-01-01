@@ -1,32 +1,66 @@
 name: Deploy PDF Editor to GitHub Pages
 
 on:
+  pull_request:
   push:
-    branches: [main]
+    branches: [main, 'release/**']
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  browser:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - smoke
+          - viewer
+          - annotate
+          - pagetools
+          - convert
+          - edit-workspace
+          - paragraph-browser reflow-browser text-switch thin-lines
+          - native-text paragraph-flow reflow
+          - release
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
+      - uses: actions/setup-python@v5
         with:
-          enablement: true
-      - uses: actions/upload-pages-artifact@v3
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: tests/requirements.txt
+      - uses: actions/setup-node@v4
         with:
-          path: .
-      - id: deployment
-        uses: actions/deploy-pages@v4
+          node-version: 24
+      - run: python -m pip install -r tests/requirements.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: node tests/check-static.cjs
+      - run: python tests/check.py ${{ matrix.suite }}
+
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [webkit, firefox]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r tests/requirements.txt
+      - run: python -m playwright install --with-deps ${{ matrix.engine }}
+      - run: python tests/check.py release
+        env:
+          ENGINE: ${{ matrix.engine }}
+
+  verified:
+    needs: [browser, compatibility]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Browser checks passed for $GITHUB_SHA"

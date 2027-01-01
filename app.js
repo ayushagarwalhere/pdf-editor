@@ -7,9 +7,13 @@
     ['PDF','Merge PDFs','Combine files into one PDF','pdf','multiple'], ['PDF','Split PDF','Save selected pages as one PDF','pdf'],
     ['PDF','Compress PDF','Reduce file size or set a KB target','pdf'], ['PDF','Remove pages','Remove selected page numbers','pdf'], ['PDF','Unlock PDF','Remove a password you know','pdf'], ['PDF','Organize pages','Reorder and rotate pages','pdf'],
     ['IMG','Images to PDF','Turn photos into a PDF','image','multiple'], ['PNG','PDF pages to images','Download PDF pages as PNG images','pdf'],
-    ['SIGN','Add a signature','Type or upload a signature and place it on a PDF page','pdf'], ['FORM','Fill PDF form','Type into form fields or anywhere on a page','pdf'], ['EDIT','Edit PDF text','Replace selectable text in a PDF page','pdf'], ['PDF','Redact a PDF','Mark areas to permanently remove from the output','pdf'],
+    ['SIGN','Add a signature','Type, draw or upload a signature and place it on a PDF page','pdf'], ['FORM','Fill PDF form','Type into form fields or anywhere on a page','pdf'], ['EDIT','Edit PDF text','Replace selectable text in a PDF page','pdf'], ['PDF','Redact a PDF','Mark areas to permanently remove from the output','pdf'],
     ['IMG','Resize passport photo','Photos, signatures and thumbprints for exam forms','image'], ['JPG','HEIC to JPG','Convert iPhone photos to JPG','image'],
-    ['OCR','Extract PDF text','Recognize English or Hindi with OCR','pdf'], ['DIFF','Compare documents','Choose two PDFs to compare text','pdf','multiple']
+    ['OCR','Extract PDF text','Recognize English or Hindi text, or make a searchable PDF','pdf'], ['DIFF','Compare documents','Choose two PDFs to compare text','pdf','multiple'], ['NOTE','Annotate PDF','Highlight, comment, draw and add shapes on any page','pdf'],
+    ['MARK','Add watermark','Stamp text or a logo on pages','pdf','','stamp confidential draft logo'], ['123','Add page numbers','Number pages in the header or footer','pdf','','paginate footer header bates count'], ['LOCK','Protect PDF','Add a password and set permissions','pdf','','password encrypt lock secure aes'],
+    ['DOCX','PDF to Word','Turn a PDF into an editable Word document','pdf','','pdf to word docx doc convert editable'], ['DOCX','Word to PDF','Save a Word document as a PDF','docx','','word to pdf docx doc convert'],
+    ['XLSX','PDF to Excel','Pull tables from a PDF into a spreadsheet','pdf','','pdf to excel xlsx xls spreadsheet table convert'], ['XLSX','Excel to PDF','Print spreadsheet sheets to a PDF','xlsx','','excel to pdf xlsx xls spreadsheet convert'],
+    ['PPTX','PDF to PowerPoint','Put each PDF page on a slide','pdf','','pdf to powerpoint pptx ppt slides convert'], ['PPTX','PowerPoint to PDF','Save slides as a PDF','pptx','','powerpoint to pdf pptx ppt slides presentation convert']
   ];
   let current = definitions[2], files = [], toolChosen = false;
   const input = document.getElementById('file'), drop = document.getElementById('drop'), controls = document.getElementById('controls');
@@ -20,9 +24,10 @@
     if(kind) status.classList.add('status-'+kind);
   };
   let signaturePng=null,signatureUrl='',signaturePageCount=0,photoImage=null,photoImageUrl='',photoPreviewSeq=0,scans=[],packRows=[],leftOut=new Set(),fill=null,textPageCount=0,selectedTextItem=null;const signaturePositions=new Map(),textEdits=new Map();
-  const toolInputAccept = d => d[3] === 'any' ? '.pdf,.jpg,.jpeg,.png,.webp,.heic,application/pdf,image/*' : d[3] === 'pdf' ? '.pdf,application/pdf' : '.jpg,.jpeg,.png,.webp,.heic,image/*';
+  const office = ShoshinConvert.types; // Word, Excel and PowerPoint inputs of the Convert tools
+  const toolInputAccept = d => office[d[3]] ? office[d[3]].accept : d[3] === 'any' ? '.pdf,.jpg,.jpeg,.png,.webp,.heic,application/pdf,image/*' : d[3] === 'pdf' ? '.pdf,application/pdf' : '.jpg,.jpeg,.png,.webp,.heic,image/*';
   const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name), isImage = f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|hei[cf])$/i.test(f.name);
-  const fitsTool = (f, d) => d[3] === 'any' ? isPdf(f) || isImage(f) : d[3] === 'pdf' ? isPdf(f) : isImage(f);
+  const fitsTool = (f, d) => office[d[3]] ? office[d[3]].fits(f) : d[3] === 'any' ? isPdf(f) || isImage(f) : d[3] === 'pdf' ? isPdf(f) : isImage(f);
   new MutationObserver(()=>status.classList.toggle('selection',status.textContent===status.dataset.selection))
     .observe(status,{childList:true});
   const byId = id => document.getElementById(id);
@@ -30,6 +35,7 @@
   const toolSelect = byId('switch');
   let revisions=[],revisionIndex=-1,revisionReplay=false,applying=false,pendingResult=null;
   let textUndo=[new Map()],textUndoIndex=0;
+  let tabs=[],active=null,tabSeq=0,openInNewTab=false,recent=[],lastTool=null; // document tabs and tool switching, wired near the end
   const sameFiles=(a,b)=>a.length===b.length&&a.every((f,i)=>f===b[i]);
   function historyButtons(){
     byId('documentHistory').hidden=!files.length;
@@ -38,14 +44,15 @@
     byId('redoDocument').disabled=busy||!(editing&&textUndoIndex<textUndo.length-1||revisionIndex<revisions.length-1);
     byId('downloadCurrent').disabled=busy||files.length!==1;
     byId('revisionLabel').textContent=(revisions[revisionIndex]?.label||'Original document')+(dirty?' · Unapplied changes':'');
+    markActiveTab();
   }
   function trackSelection(){if(!revisionReplay&&!sameFiles(revisions[revisionIndex]?.files||[],files)){revisions=[{files:[...files],label:'Original document'}];revisionIndex=0}historyButtons()}
   function textCheckpoint(){textUndo=textUndo.slice(0,textUndoIndex+1);textUndo.push(structuredClone(textEdits));if(textUndo.length>80)textUndo.shift();textUndoIndex=textUndo.length-1;historyButtons()}
-  function restoreText(index){textUndoIndex=index;textEdits.clear();for(const [page,edits] of structuredClone(textUndo[index]))textEdits.set(page,edits);if(selectedTextItem){const {page,index,item}=selectedTextItem;byId('textReplacement').value=textEdits.get(page)?.get(index)?.replacement??item.str;byId('textColumnWidth').value=textEdits.get(page)?.get(index)?.columnWidth||'';byId('flowParagraph').checked=textEdits.get(page)?.get(index)?.paragraphFlow!==false}dirty=textUndoIndex>0;previewTextEdits();updateChangeSummary();historyButtons();scheduleNativePreview()}
+  function restoreText(index){textUndoIndex=index;textEdits.clear();for(const [page,edits] of structuredClone(textUndo[index]))textEdits.set(page,edits);if(selectedTextItem){const {page,index,item}=selectedTextItem;byId('textReplacement').value=textEdits.get(page)?.get(index)?.replacement??item.str;byId('textColumnWidth').value=textEdits.get(page)?.get(index)?.columnWidth||'';if(textEdits.get(page)?.has(index))byId('flowParagraph').checked=textEdits.get(page).get(index).paragraphFlow!==false}dirty=textUndoIndex>0;previewTextEdits();updateChangeSummary();historyButtons();scheduleNativePreview()}
   function restoreRevision(index){if(busy||!confirmDiscard())return;const revision=revisions[index];if(!revision)return;dirty=false;revisionReplay=true;pick(definitions[2],false,true);revisionIndex=index;setFiles(revision.files);revisionReplay=false;setStatusKind('success');status.textContent=revision.label+' restored. Choose a tool to continue.';historyButtons()}
   byId('undoDocument').onclick=()=>{if(current[1]==='Edit PDF text'&&toolChosen&&textUndoIndex>0)restoreText(textUndoIndex-1);else restoreRevision(revisionIndex-1)};
   byId('redoDocument').onclick=()=>{if(current[1]==='Edit PDF text'&&toolChosen&&textUndoIndex<textUndo.length-1)restoreText(textUndoIndex+1);else restoreRevision(revisionIndex+1)};
-  byId('downloadCurrent').onclick=()=>{if(files.length===1)download(files[0],files[0].name)};
+  byId('downloadCurrent').onclick=()=>{if(files.length!==1)return;download(files[0],files[0].name);if(active){active.saved=revisionIndex;markActiveTab()}};
   document.addEventListener('keydown',event=>{if(!(event.ctrlKey||event.metaKey)||event.altKey||event.target.closest('input,textarea,select,[contenteditable="true"]'))return;const redo=event.key.toLowerCase()==='y'||event.key.toLowerCase()==='z'&&event.shiftKey,undo=event.key.toLowerCase()==='z'&&!event.shiftKey;if(undo||redo){const button=byId(redo?'redoDocument':'undoDocument');if(!button.disabled){event.preventDefault();button.click()}}});
   const originalTitle = byId('selectedTool').textContent, intro = byId('intro').textContent;
   const actions = {
@@ -53,17 +60,18 @@
     'Form Pack':'Check files and download ZIP', 'PDF pages to images':'Download PNGs',
     'Resize passport photo':'Download JPG', 'HEIC to JPG':'Download JPG',
     'Merge PDFs':'Merge and download', 'Compress PDF':'Compress and download',
-    'Unlock PDF':'Download unlocked PDF', 'Add a signature':'Download signed PDF',
-    'Edit PDF text':'Download edited PDF', 'Fill PDF form':'Download filled PDF'
+    'Unlock PDF':'Download unlocked PDF', 'Add a signature':'Download signed PDF', 'Protect PDF':'Download protected PDF',
+    'Edit PDF text':'Download edited PDF', 'Fill PDF form':'Download filled PDF', 'Annotate PDF':'Download annotated PDF', ...ShoshinConvert.actions
   };
-  const buttonText = () => actions[current[1]] || 'Download PDF';
+  const reviewNeeded = () => ['Redact a PDF','Compress PDF','Edit PDF text','Add a signature'].includes(current[1]) || !!byId('annotFlatten')?.checked;
+  const buttonText = () => reviewNeeded() ? 'Review PDF' : current[1]==='Extract PDF text'&&byId('ocrOut')?.value==='pdf' ? 'Make searchable PDF' : actions[current[1]] || 'Download PDF';
   const canKeep = d => files.every(f => fitsTool(f,d)) &&
     (files.length <= 1 || (d[4] === 'multiple' && (d[1] !== 'Compare documents' || files.length <= 2)));
   let busy = false, dirty = false, exportedDraft = false;
   const markEdited = () => { if(files.length) dirty = true; historyButtons() };
   signWorkspace.addEventListener('input', event => {
     if (!event.target.closest('#reader,#switchLabel') &&
-        !['fillPage','textEditPage','signaturePage','scanPage','pdfPassword'].includes(event.target.id)) markEdited();
+        !['fillPage','textEditPage','signaturePage','scanPage','pdfPassword','redactPage'].includes(event.target.id)) markEdited();
   });
   function confirmDiscard(){
     return !dirty || confirm('Discard unsaved edits and settings? Your original files will stay unchanged.');
@@ -86,18 +94,19 @@
     byId('choose').querySelector('span').textContent = loaded ? (input.multiple ? 'Add files' : 'Replace file') : input.multiple ? 'Choose files' : 'Choose file';
     byId('dropTitle').textContent = loaded ? (files.length === 1 ? files[0].name : files.length+' files selected') : input.multiple ? 'Drop your files here' : 'Drop your file here';
     byId('formats').textContent = loaded ? kb(files.reduce((sum,f)=>sum+f.size,0)) :
-      !toolChosen || current[3]==='any' ? 'PDF, JPG, PNG, WebP and HEIC' : current[3]==='pdf' ? 'PDF documents' : 'JPG, PNG, WebP and HEIC';
+      !toolChosen || current[3]==='any' ? 'PDF, JPG, PNG, WebP and HEIC' : office[current[3]] ? office[current[3]].label : current[3]==='pdf' ? 'PDF documents' : 'JPG, PNG, WebP and HEIC';
     toolSelect.replaceChildren(new Option('Choose a tool…',''));
     toolSelect.firstChild.disabled = true;
     for(const d of catalogue) if(canKeep(d)) toolSelect.add(new Option(d[1],d[1]));
     toolSelect.value = toolChosen ? current[1] : '';
     document.querySelectorAll('.tool').forEach(el=>el.classList.toggle('active',toolChosen && el.dataset.name===current[1]));
+    workspaceChanged();
   }
   const pick = async (d, navigate = true, reset = false) => {
     if (busy) return;
     if(!d) return;
     if(current[1]==='Edit PDF text'&&![...textEdits.values()].some(edits=>edits.size)){dirty=false;exportedDraft=false}
-    if(!reset&&toolChosen&&d!==current&&(dirty||exportedDraft)&&canKeep(d)&&byId('applyDocument')){const saved=await process(true);if(!saved){toolSelect.value=current[1];return}}
+    if(!reset&&toolChosen&&d!==current&&(dirty||exportedDraft)&&canKeep(d)&&byId('applyDocument')){const from=current[1],saved=await process(true);if(!saved){toolSelect.value=current[1];return}toast(from+' changes saved to your document.')}
     if (!reset && toolChosen && d === current) {window.scrollTo(0,0);return}
     if (!reset && !canKeep(d)) {
       if (!confirm('This tool cannot use the current selection. Clear the files and start '+d[1]+'?')) return;
@@ -113,6 +122,7 @@
     byId('previewTitle').textContent='Original';
     const waiting = reset ? [] : files;
     toolChosen = !reset;
+    boxUndo.length=0;
     reader.close();
     fill?.doc.destroy().catch(()=>{});
     const oldPreview = byId('photoCanvas')?.dataset.url;
@@ -120,7 +130,7 @@
     photoPreviewSeq++;
     current = d; files = []; document.body.classList.remove('has-file'); input.value = ''; input.multiple = d[4] === 'multiple'; input.accept = toolInputAccept(d);photoImage=null;if(photoImageUrl){URL.revokeObjectURL(photoImageUrl);photoImageUrl=''}signaturePng=null;if(signatureUrl){URL.revokeObjectURL(signatureUrl);signatureUrl=''}
     document.querySelectorAll('.tool').forEach(x => x.classList.toggle('active', x.dataset.name === d[1]));
-    document.getElementById('selectedTool').textContent = d[1]; status.textContent = '';signWorkspace.classList.toggle('is-signing',['Add a signature','Scan to PDF'].includes(d[1]));scans=[];packRows=[];leftOut=new Set();signCanvas.onclick=signCanvas.onpointerdown=signCanvas.onpointermove=signCanvas.onpointerup=signCanvas.onpointercancel=null;signCanvas.style.touchAction=signCanvas.style.width=signCanvas.style.maxWidth='';signCanvas.width=signCanvas.height=0;signatureMarker.style.display=signatureTextMarker.style.display='none';signStage.classList.remove('native-text-preview','preview-continuation');signStage.querySelectorAll('.pdf-text-choice').forEach(x=>x.remove());signHelp.textContent=d[1]==='Scan to PDF'?'Drag the corners to outline the page.':'Click on the PDF to place your signature. Click again to move it.';signWorkspace.classList.toggle('is-editing',['Edit PDF text','Fill PDF form'].includes(d[1]));fill?.layer?.remove();fill=null;signaturePageCount=0;signaturePositions.clear();textPageCount=0;textEdits.clear();selectedTextItem=null;
+    document.getElementById('selectedTool').textContent = d[1]; status.textContent = '';signWorkspace.classList.toggle('is-signing',['Add a signature','Scan to PDF'].includes(d[1]));scans=[];packRows=[];leftOut=new Set();signCanvas.onclick=signCanvas.onpointerdown=signCanvas.onpointermove=signCanvas.onpointerup=signCanvas.onpointercancel=null;signCanvas.style.touchAction=signCanvas.style.width=signCanvas.style.maxWidth='';signCanvas.width=signCanvas.height=0;signatureMarker.style.display=signatureTextMarker.style.display='none';signStage.classList.remove('native-text-preview','preview-continuation');signStage.querySelectorAll('.pdf-text-choice').forEach(x=>x.remove());textEditor.close();signWorkspace.classList.toggle('is-text-editor',d[1]==='Edit PDF text');signHelp.textContent=d[1]==='Scan to PDF'?'Drag the corners to outline the page.':'Click on the PDF to place your signature. Click again to move it.';signWorkspace.classList.toggle('is-editing',['Edit PDF text','Fill PDF form','Redact a PDF','Annotate PDF'].includes(d[1]));fill?.layer?.remove();closeToolPages();fill=null;signaturePageCount=0;signaturePositions.clear();textPageCount=0;textEdits.clear();selectedTextItem=null;
     controls.replaceChildren();
     if (d[1] === 'Split PDF') controls.innerHTML = '<label>Pages to keep <input id="range" placeholder="1, 3" aria-label="Pages to keep"></label>';
     if (d[1] === 'Remove pages') controls.innerHTML = '<label>Pages to remove <input id="range" placeholder="2-3" aria-label="Pages to remove"></label>';
@@ -131,10 +141,11 @@
     if (d[1] === 'Organize pages') controls.innerHTML = '<label>New page order <input id="order" placeholder="3, 1-2" aria-label="New page order"></label><label>Rotate clockwise <select id="rotateBy"><option value="0">No rotation</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label><label>Pages to rotate <input id="rotatePages" placeholder="All pages" aria-label="Pages to rotate"></label><small>Pages you leave out of the order stay in the PDF, after the ones you list. Rotation uses the original page numbers.</small>';
     if (d[1] === 'Resize passport photo') controls.innerHTML = '<label>Form <select id="preset"><option value="">Custom size</option>'+FORMS.map(f=>`<optgroup label="${f.name}">${f.files.filter(x=>x.kind!=='pdf').map(x=>`<option value="${f.id}/${x.id}">${f.name}: ${x.label}</option>`).join('')}</optgroup>`).join('')+'</select></label><small id="presetNote" hidden></small><label>Width (px) <input id="width" type="number" min="1" max="6000" value="413"></label><label>Height (px) <input id="height" type="number" min="1" max="6000" value="531"></label><label>JPEG quality <input id="quality" type="number" min="0.1" max="1" step="0.05" value="0.9"></label><label>Min size (KB) <input id="minKb" type="number" min="0" placeholder="None"></label><label>Max size (KB) <input id="maxKb" type="number" min="1" placeholder="No limit"></label><label>Fit <select id="photoFit"><option value="center">Crop to center</option><option value="top">Crop, keep top</option><option value="whole">White borders</option></select></label><label>Clean up <select id="photoClean"><option value="">Leave as is</option><option value="ink">Signature or print on white</option></select></label><label>Name on photo <input id="stripName" placeholder="Optional"></label><label>Date on photo <input id="stripDate" type="date"></label><small>Add a name and date only if your notice asks for them.</small><div id="photoPreview" class="photo-preview" hidden><div class="photo-samples"><div><small>Original</small><img id="photoOriginal" alt="Original photo preview"></div><div><small>Preview JPG</small><img id="photoCanvas" alt="Live resized and compressed JPEG preview"></div></div><p id="photoStats" aria-live="polite">Choose a photo to preview the result.</p></div>';
     if (d[1] === 'Fill PDF form') controls.innerHTML = '<label>PDF page <input id="fillPage" type="number" min="1" value="1"></label><label>Added text size <input id="fillSize" type="number" min="5" max="72" value="11"></label><small>Fill the fields in the preview. To write where there is no field, click the page and type. Clear added text to remove it. Totals that a form works out itself are not updated.</small>';
-    if (d[1] === 'Edit PDF text') controls.innerHTML = '<label>PDF page <input id="textEditPage" type="number" min="1" value="1"></label><label>Replace selected text <textarea id="textReplacement" rows="3" placeholder="Click text in the preview first"></textarea></label><button type="button" id="selectParagraph">Select whole paragraph</button><label><input id="flowParagraph" type="checkbox" checked> Move following text and allow continuation pages</label><div id="flowPreviewPages" hidden><button type="button" id="flowPrev">Previous preview page</button><span id="flowPreviewPosition"></span><button type="button" id="flowNext">Next preview page</button></div><label>Text column width (PDF points)<input id="textColumnWidth" type="number" min="12" max="2000" placeholder="Auto"></label><small class="hint">Click a text span in the preview, then edit it here. Selectable text is required; scanned pages need OCR. Original fonts and selectable text are preserved. Replacements must use characters available in the original font. Select whole paragraph to include mixed fonts. Unchanged words keep their styles; inserted words inherit the preceding style. Longer text wraps at the original sizes, moves following text in the same column and can add pages. Graphics and form fields stay anchored. Flow one paragraph at a time; complex layouts remain limited.</small>';
-    if (d[1] === 'Add a signature') controls.innerHTML = '<label>Signature style <select id="signatureMode"><option value="typed">Type a name</option><option value="image">Upload signature</option></select></label><label id="typedSignatureLabel">Signature text <input id="signature" placeholder="Type your name"></label><label id="imageSignatureLabel" hidden>Signature image <input class="sig-upload" id="signatureImage" type="file" accept="image/png,image/jpeg,image/webp"></label><label>PDF page <input id="signaturePage" type="number" min="1" value="1"></label><small id="signatureHint">Type a name, then click the PDF page to place it.</small>';
-    if (d[1] === 'Compress PDF') controls.innerHTML = '<label>Image quality <input id="quality" type="number" min="0.2" max="0.95" step="0.05" value="0.65"></label><label>Target size (KB) <input id="targetKb" type="number" min="1" placeholder="Optional"></label><small>Set a target to pick the quality automatically. Text becomes page images in this smaller output.</small>';
-    if (d[1] === 'Redact a PDF') controls.innerHTML = '<p class="hint">Drag across each sensitive area in the preview. The exported PDF is flattened to images so original text and objects are not retained.</p><div id="redactPreview" class="redact-preview"></div>';
+    if (d[1] === 'Edit PDF text') controls.innerHTML = '<label>Selected text <textarea id="textReplacement" rows="3" placeholder="Click text on the page first"></textarea></label><button type="button" id="selectParagraph">Select whole paragraph</button><label class="check"><input id="flowParagraph" type="checkbox" checked> Move following text and allow continuation pages</label><label>Text column width (PDF points)<input id="textColumnWidth" type="number" min="12" max="2000" placeholder="Auto"></label><small class="hint">Click text on the page to edit it in place, or add text boxes and white-out from the toolbar. Original fonts and selectable text are kept; replacements must use characters the original font contains. Longer text wraps at the original size, moves following text in the same column and can add pages. One flowing paragraph per page; other edits on that page keep their lines.</small><details class="hint"><summary>Keyboard shortcuts</summary><p>Ctrl+F find and replace · Ctrl+Z / Ctrl+Y undo and redo · Enter saves text, Shift+Enter adds a line, Esc cancels · Tab to a text block, Delete removes it, Alt+arrows move it · arrows move a selected box or white-out, Alt+arrows resize · Add text or White-out from the keyboard places one on the current page.</p></details>';
+    if (d[1] === 'Add a signature') controls.innerHTML = '<label>Signature style <select id="signatureMode"><option value="typed">Type a name</option><option value="draw">Draw</option><option value="image">Upload signature</option></select></label><label id="typedSignatureLabel">Signature text <input id="signature" placeholder="Type your name"></label><label id="imageSignatureLabel" hidden>Signature image <input class="sig-upload" id="signatureImage" type="file" accept="image/png,image/jpeg,image/webp"></label><div id="drawSignatureLabel" class="sig-draw" hidden></div><label>PDF page <input id="signaturePage" type="number" min="1" value="1"></label><small id="signatureHint">Type a name, then click the PDF page to place it.</small>';
+    if (d[1] === 'Compress PDF') controls.innerHTML = '<label>Compression <select id="compressLevel"><option value="recommended" selected>Recommended · images at 150 dpi</option><option value="strong">Strong · images at 100 dpi</option><option value="extreme">Extreme · images at 72 dpi</option></select></label><label>Target size (KB) <input id="targetKb" type="number" min="1" placeholder="Optional"></label><small>Text stays selectable. With a target, stronger levels are tried first; pages become images only if the target still cannot be met.</small>';
+    if (d[1] === 'Annotate PDF') controls.innerHTML = '<div id="annotPanel" class="an-panel"></div>';
+    if (d[1] === 'Redact a PDF') controls.innerHTML = '<p class="hint">Drag across each sensitive area in the preview. On a touch screen, turn on Draw boxes first; turn it off to scroll. Pages you mark are flattened to images, so their original text and objects are not retained; other pages are kept as they are.</p>';
     if (d[1] === 'Extract PDF text') {
       controls.innerHTML = '<label>OCR language <select id="ocrLang"><option value="eng">English</option><option value="hin">Hindi</option><option value="eng+hin">English + Hindi</option></select></label><small>Reads selectable text directly and uses the chosen OCR language for scanned pages.</small><textarea id="textout" rows="8" readonly aria-label="Extracted text" placeholder="Extracted text appears here"></textarea><div id="textActions" hidden><button type="button" id="copyText">Copy text</button> <button type="button" id="saveText">Save as .txt</button></div>';
       document.getElementById('copyText').onclick = async () => {
@@ -156,14 +167,46 @@
         status.textContent='Text file download started.';
       };
     }
-    const go = document.createElement('button'); go.className='choose process'; go.textContent=buttonText(); go.onclick=()=>process(); controls.append(go);if(!['Form Pack','PDF pages to images','Extract PDF text','Compare documents'].includes(d[1])){const apply=document.createElement('button');apply.type='button';apply.id='applyDocument';apply.className='apply-document';apply.textContent='Apply to document';apply.title='Keep this result in the workspace, then choose another tool';apply.onclick=()=>process(true);controls.append(apply)}
-    if(d[1]==='Edit PDF text'){document.getElementById('textEditPage').onchange=renderTextEditPage;document.getElementById('textReplacement').oninput=saveTextReplacement;document.getElementById('textColumnWidth').oninput=saveTextReplacement;document.getElementById('flowParagraph').onchange=saveTextReplacement;document.getElementById('selectParagraph').onclick=selectWholeParagraph;document.getElementById('flowPrev').onclick=()=>{flowPreviewOffset--;scheduleNativePreview()};document.getElementById('flowNext').onclick=()=>{flowPreviewOffset++;scheduleNativePreview()};signHelp.textContent='Click existing text in the preview to select it for replacement.'}
-    if(d[1]==='Add a signature'){document.getElementById('signatureMode').onchange=()=>{const imageMode=document.getElementById('signatureMode').value==='image';document.getElementById('typedSignatureLabel').hidden=imageMode;document.getElementById('imageSignatureLabel').hidden=!imageMode;document.getElementById('signatureHint').textContent=imageMode?'Upload a dark signature on a light background. Click the PDF to place it.':'Type a name, then click the PDF page to place it.';updateSignatureMarker()};document.getElementById('signature').oninput=updateSignatureMarker;document.getElementById('signaturePage').onchange=renderSignaturePage;document.getElementById('signatureImage').onchange=async e=>{if(e.target.files[0]){try{signaturePng=await removeSignatureBackground(e.target.files[0]);if(signatureUrl)URL.revokeObjectURL(signatureUrl);signatureUrl=URL.createObjectURL(signaturePng);updateSignatureMarker();status.textContent='Signature background removed. Click the PDF to place it.'}catch(err){status.textContent=err.message}}};signCanvas.onclick=e=>{markEdited();const r=signCanvas.getBoundingClientRect();const page=+(document.getElementById('signaturePage').value||1);signaturePositions.set(page,[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]);updateSignatureMarker()}}
+    if (d[1] === 'Redact a PDF') {
+      const undo = document.createElement('button');
+      undo.id = 'undoBox';
+      undo.textContent = 'Undo last redaction';
+      undo.disabled = true;
+      undo.onclick = () => {
+        const previous = boxUndo.pop();
+        if (previous) { previous(); markEdited() }
+        undo.disabled = !boxUndo.length;
+      };
+      controls.append(undo);
+      placementControls(controls,'Add redaction',true,(x,y,w,h)=>{
+        const n = +byId('redactPage')?.value;
+        if(x+w>1 || y+h>1) { status.textContent='Keep the entire rectangle inside the page.';return }
+        addBox(n,{x,y,w,h});
+      });
+    }
+    if(d[1] === 'Add a signature') placementControls(controls,'Place signature',false,(x,y)=>{
+      const n = +byId('signaturePage').value;
+      if(!toolView?.slot(n))return;
+      signaturePositions.set(n,[x,y]);
+      toolView.goTo(n);
+      markEdited();
+      updateSignatureMarker();
+    });
+    if(d[1] === 'Fill PDF form') placementControls(controls,'Insert text',false,(x,y)=>{
+      const n = +byId('fillPage').value, layer = toolView?.slot(n)?.querySelector('.page-layer');
+      if(!layer)return;
+      toolView.goTo(n);
+      const r = layer.getBoundingClientRect();
+      layer.dispatchEvent(new MouseEvent('click',{clientX:r.left+x*r.width,clientY:r.top+y*r.height}));
+    });
+    const go = document.createElement('button'); go.className='choose process'; go.textContent=buttonText(); go.onclick=()=>process(); controls.append(go);if(!['Form Pack','PDF pages to images','Extract PDF text','Compare documents',...ShoshinConvert.tools].includes(d[1])){const apply=document.createElement('button');apply.type='button';apply.id='applyDocument';apply.className='apply-document';apply.textContent='Apply to document';apply.title='Keep this result in the workspace, then choose another tool';apply.onclick=()=>process(true);controls.append(apply)}ShoshinPageTools.controls(d[1],controls);ShoshinConvert.controls(d[1],controls);
+    if(d[1]==='Edit PDF text'){document.getElementById('textReplacement').oninput=saveTextReplacement;document.getElementById('textColumnWidth').oninput=saveTextReplacement;document.getElementById('flowParagraph').onchange=saveTextReplacement;document.getElementById('selectParagraph').onclick=selectWholeParagraph;signHelp.textContent='Click text on the page to edit it in place.'}
+    if(d[1]==='Add a signature'){const modeSelect=document.getElementById('signatureMode'),upload=document.getElementById('signatureImage'),useSignature=blob=>{signaturePng=blob;if(signatureUrl)URL.revokeObjectURL(signatureUrl);signatureUrl=blob?URL.createObjectURL(blob):'';updateSignatureMarker()},pad=ShoshinSignaturePad(document.getElementById('drawSignatureLabel'),blob=>{if(modeSelect.value==='draw')useSignature(blob)});modeSelect.onchange=()=>{const mode=modeSelect.value;document.getElementById('typedSignatureLabel').hidden=mode!=='typed';document.getElementById('imageSignatureLabel').hidden=mode!=='image';document.getElementById('drawSignatureLabel').hidden=mode!=='draw';document.getElementById('signatureHint').textContent=mode==='image'?'Upload a dark signature on a light background. Click the PDF to place it.':mode==='draw'?'Draw in the box, then click the PDF page to place it.':'Type a name, then click the PDF page to place it.';useSignature(null);if(mode==='draw')pad.emit();else if(mode==='image'&&upload.files[0])upload.onchange({target:upload})};if(pad.remembered){modeSelect.value='draw';modeSelect.onchange()}document.getElementById('signature').oninput=updateSignatureMarker;document.getElementById('signaturePage').onchange=()=>{const n=+document.getElementById('signaturePage').value||1,r=toolView?.slot(n)?.getBoundingClientRect(),v=toolPages.getBoundingClientRect();if(!r||r.bottom<=v.top||r.top>=v.bottom)toolView?.goTo(n);updateSignatureMarker()};document.getElementById('signatureImage').onchange=async e=>{if(e.target.files[0]){try{signaturePng=await removeSignatureBackground(e.target.files[0]);if(signatureUrl)URL.revokeObjectURL(signatureUrl);signatureUrl=URL.createObjectURL(signaturePng);updateSignatureMarker();status.textContent='Signature background removed. Click the PDF to place it.'}catch(err){status.textContent=err.message}}};}
     if (d[1] === 'Compare documents') controls.insertAdjacentHTML('beforeend','<textarea id="textout" rows="5" readonly placeholder="Results appear here"></textarea>');
     if(d[1]==='Fill PDF form'){signHelp.textContent='Choose a PDF to see its fields here.';document.getElementById('fillPage').onchange=renderFillPage}
     if(d[1]==='Form Pack'){document.getElementById('packForm').onchange=()=>{packRows=[];renderPack()};renderPack()}if(d[1]==='Scan to PDF'){document.getElementById('scanPage').onchange=showScan;document.getElementById('scanEdges').onchange=()=>{const scan=currentScan();if(scan){scan.edges=document.getElementById('scanEdges').value;setEdges(scan);showScan()}}}
     updateChangeSummary();
-    if(d[1]==='Resize passport photo'){document.getElementById('preset').onchange=applyPreset;['width','height','quality','minKb','maxKb','photoFit','photoClean','stripName','stripDate'].forEach(id=>document.getElementById(id).addEventListener('input',updatePhotoPreview))}if(d[1]==='Split PDF'||d[1]==='Remove pages')document.getElementById('range')?.addEventListener('input',updateChangeSummary);if(d[1]==='Compress PDF')['quality','targetKb'].forEach(id=>document.getElementById(id).addEventListener('input',updateChangeSummary));if(d[1]==='Extract PDF text')document.getElementById('ocrLang').addEventListener('change',updateChangeSummary);
+    if(d[1]==='Resize passport photo'){document.getElementById('preset').onchange=applyPreset;['width','height','quality','minKb','maxKb','photoFit','photoClean','stripName','stripDate'].forEach(id=>document.getElementById(id).addEventListener('input',updatePhotoPreview))}if(d[1]==='Split PDF'||d[1]==='Remove pages')document.getElementById('range')?.addEventListener('input',updateChangeSummary);if(d[1]==='Compress PDF')['compressLevel','targetKb'].forEach(id=>document.getElementById(id).addEventListener('input',updateChangeSummary));if(d[1]==='Extract PDF text')document.getElementById('ocrLang').addEventListener('change',updateChangeSummary);
     if (reset) {
       filter='All tools';
       search.value='';
@@ -184,7 +227,7 @@
       (files.length ? toolSelect : byId('choose')).focus({preventScroll:true});
     }
   };
-  byId('reset').onclick = () => pick(definitions[2],true,true);
+  byId('reset').onclick = () => active ? closeTab(active) : pick(definitions[2],true,true);
   byId('packShortcut').onclick = () => pick(definitions[0]);
   toolSelect.onchange = () => pick(definitions.find(d=>d[1]===toolSelect.value));
   const info = byId('info');
@@ -197,7 +240,7 @@
   byId('help').onclick = () => explain('How it works','Open a PDF or image to preview it, or pick a tool first. Select a tool that fits your files, check its settings and save a copy. Edits save into your document automatically when you switch to a compatible tool. Apply to document saves immediately. Undo and Redo restore applied document versions. Download current saves the version shown; unapplied settings are saved only by the tool’s download action.');
 
   // Each entry maps to the tool definition above.
-  const groups = ['Forms','Convert','Organize','Organize','Optimize','Organize','Protect','Organize','Convert','Convert','Forms','Forms','Edit','Protect','Forms','Convert','Edit','Edit'];
+  const groups = ['Forms','Convert','Organize','Organize','Optimize','Organize','Protect','Organize','Convert','Convert','Forms','Forms','Edit','Protect','Forms','Convert','Edit','Edit','Edit','Edit','Edit','Protect','Convert','Convert','Convert','Convert','Convert','Convert'];
   const paths = [
     'M4 7h6l2 2h9v11H4z M7 7V3h11v6 M9 14l2 2 4-4',
     'M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M2 12h20M8 8h8M8 16h8',
@@ -216,9 +259,15 @@
     'M3 2h18v20H3zM9 9a3 3 0 1 1 6 0 3 3 0 1 1-6 0M6 19a6 5 0 0 1 12 0',
     'M3 7h15l-4-4m7 14H6l4 4M3 12h18',
     'M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M8 8h8m-4 0v8m-2 0h4',
-    'M3 4h7v16H3zM14 4h7v16h-7zM6 9h1m10 0h1M6 13h1'
+    'M3 4h7v16H3zM14 4h7v16h-7zM6 9h1m10 0h1M6 13h1', 'M4 4h16v11l-5 5H4zM15 20v-5h5M8 9h8M8 13h4',
+    'M4 3h11l5 5v13H4zM14 3v6h6M12 10q-3.5 4-3.5 6.5a3.5 3.5 0 0 0 7 0Q15.5 14 12 10',
+    'M4 3h16v18H4zM9 17h6M11 8l1.5-1v6',
+    'M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM9 11h6v5H9zM10 11V9a2 2 0 0 1 4 0v2',
+    'M4 3h9l4 4v5M13 3v4h4M4 3v18h7M14 15l1.5 6 1.5-4 1.5 4 1.5-6', 'M7 3h10v18H7zM10 14l2-5 2 5m-3.2-2h2.4M3 7h3m-1-2 1 2-1 2',
+    'M4 3h9l4 4v5M13 3v4h4M4 3v18h7M13 14h8v7h-8zM13 17.5h8M17 14v7', 'M3 4h18v16H3zM3 9h18M3 14h18M9 4v16M15 4v16',
+    'M4 3h9l4 4v5M13 3v4h4M4 3v18h7M13 14h8v6h-8zM17 20v2', 'M3 4h18v12H3zM12 16v4m-4 0h8M8 12l3-3 2 2 3-3'
   ];
-  const catalogue = [2,3,4,12,10,8,7,5,9,11,0,14,1,13,6,16,15,17].map(i=>definitions[i]);
+  const catalogue = [2,3,4,12,18,10,19,20,8,7,5,9,22,23,24,25,26,27,11,0,14,1,13,6,21,16,15,17].map(i=>definitions[i]);
   let filter = 'All tools';
   const search = byId('search');
   function filterTools(){
@@ -239,7 +288,7 @@
     el.className='tool';
     el.dataset.name=d[1];
     el.dataset.group=groups[i];
-    el.dataset.search=[...d,groups[i],i===2?'join combine':i===4?'shrink size reduce':i===14?'photo crop':i===10?'sign PDF':''].join(' ').toLowerCase();
+    el.dataset.search=[...d,groups[i],i===2?'join combine':i===4?'shrink size reduce':i===14?'photo crop':i===10?'sign PDF draw':i===18?'markup annotation note pen shapes comment':i===16?'searchable':''].join(' ').toLowerCase();
     el.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[i]+'"/></svg><span><b>'+d[1]+'</b><small>'+d[2]+'</small></span>';
     el.onclick=()=>pick(d);
     grid.append(el);
@@ -255,15 +304,16 @@
   });
   byId('clearSearch').onclick=()=>{filter='All tools';search.value='';filterTools();search.focus()};
   filterTools();
-  const deepLinks={fill:'Fill PDF form',unlock:'Unlock PDF','form-pack':'Form Pack',scan:'Scan to PDF',organize:'Organize pages',merge:'Merge PDFs',split:'Split PDF',compress:'Compress PDF',remove:'Remove pages','images-to-pdf':'Images to PDF','pdf-to-images':'PDF pages to images',signature:'Add a signature','edit-text':'Edit PDF text',redact:'Redact a PDF','photo-resize':'Resize passport photo','heic-to-jpg':'HEIC to JPG',ocr:'Extract PDF text',compare:'Compare documents'};
+  const deepLinks={fill:'Fill PDF form',unlock:'Unlock PDF','form-pack':'Form Pack',scan:'Scan to PDF',organize:'Organize pages',merge:'Merge PDFs',split:'Split PDF',compress:'Compress PDF',remove:'Remove pages','images-to-pdf':'Images to PDF','pdf-to-images':'PDF pages to images',signature:'Add a signature','edit-text':'Edit PDF text',redact:'Redact a PDF','photo-resize':'Resize passport photo','heic-to-jpg':'HEIC to JPG',ocr:'Extract PDF text',compare:'Compare documents',annotate:'Annotate PDF',watermark:'Add watermark','page-numbers':'Add page numbers',protect:'Protect PDF','pdf-to-word':'PDF to Word','word-to-pdf':'Word to PDF','pdf-to-excel':'PDF to Excel','excel-to-pdf':'Excel to PDF','pdf-to-powerpoint':'PDF to PowerPoint','powerpoint-to-pdf':'PowerPoint to PDF'};
   const requested=new URLSearchParams(location.search).get('tool');
   document.getElementById('choose').onclick=()=>input.click(); input.onchange=()=>{const list=[...input.files];input.value='';setFiles(list)};
   function setFiles(list){
     if(busy || !list.length) return;
     setStatusKind();
-    const target = toolChosen ? current : definitions[0];
+    const target = toolChosen ? current : definitions[0], officeTool = !toolChosen && ShoshinConvert.toolFor(list);
+    if(officeTool){pick(definitions.find(d=>d[1]===officeTool)).then(()=>{if(toolChosen&&current[1]===officeTool)setFiles(list)});return}
     if(list.some(f=>!fitsTool(f,target))){
-      status.textContent = target[3]==='pdf' ? 'This tool needs a PDF file.' : target[3]==='image' ? 'This tool needs an image file.' : 'Choose PDFs or images only.';
+      status.textContent = office[target[3]] ? office[target[3]].needs : target[3]==='pdf' ? 'This tool needs a PDF file.' : target[3]==='image' ? 'This tool needs an image file.' : 'Choose PDFs or images only.';
       return;
     }
     if(!input.multiple && list.length>1){status.textContent='Choose one file at a time.';return}
@@ -272,13 +322,15 @@
       if(!list.length){status.textContent='Already added. Choose another file.';return}
     }
     const batch = input.multiple ? [...files,...list] : list;
+    try { Processing.selection(batch) }
+    catch(e){setStatusKind('error');status.textContent=e.message;return}
     if(toolChosen && current[1]==='Compare documents' && batch.length>2){status.textContent='Compare takes two PDFs. Start over to choose a different pair.';return}
     if(!input.multiple && files.length){
       if(!confirmDiscard())return;
       dirty=false;
       fill?.doc.destroy().catch(()=>{});
       signaturePositions.clear();
-      signCanvas.width=signCanvas.height=0;
+      signCanvas.width=signCanvas.height=0;closeToolPages();
       signatureMarker.style.display=signatureTextMarker.style.display='none';
       signStage.querySelectorAll('.pdf-text-choice').forEach(el=>el.remove());
       if(byId('photoPreview')) byId('photoPreview').hidden=true;
@@ -296,8 +348,10 @@
     const prepare = {
       'Redact a PDF':prepareRedactionPreview, 'Add a signature':prepareSignaturePreview,
       'Edit PDF text':prepareTextEditPreview, 'Resize passport photo':preparePhotoPreview,
-      'Form Pack':renderPack, 'Scan to PDF':prepareScans, 'Fill PDF form':prepareFill
+      'Form Pack':renderPack, 'Scan to PDF':prepareScans, 'Fill PDF form':prepareFill, 'Annotate PDF':prepareAnnotate
     };
+    if(ShoshinPageTools.prepares(name))prepare[name]=()=>ShoshinPageTools.prepare(name);
+    if(ShoshinConvert.prepares(name))prepare[name]=()=>ShoshinConvert.prepare(name);
     if(prepare[name] && name!=='Form Pack') reader.close();
     else reader.open(files,files.length-list.length);
     if(byId('fileList'))renderFileList();
@@ -317,27 +371,32 @@
     'Unlock PDF':'Opens the PDF with its password and saves a copy that needs none. Digital signatures will no longer verify on the copy, and fillable fields may stop working, so keep the original.',
     'Form Pack':'Checks each file against the limits in the official notice, fixes what it can, and downloads one ZIP with every file named. Your originals are not changed.',
     'Scan to PDF':'Crops each photo to the page, straightens it, evens out shadows and places it on an A4 page. The text is an image, so it is not selectable.',
-    'Merge PDFs':'Combines the selected PDF files in their chosen order into one new PDF.',
-    'Split PDF':'Creates a new PDF containing only the page numbers or ranges you enter.',
-    'Compress PDF':'Rebuilds every page as a JPEG image. Text will no longer be selectable. If the result is not smaller, nothing is downloaded.',
-    'Remove pages':'Creates a new PDF with the page numbers or ranges you enter removed.',
-    'Organize pages':'Creates a new PDF with the pages in your order and rotated as you choose. Every page is kept.',
+    'Merge PDFs':'Combines the pages of the selected PDF files into one new PDF, in the order and rotation shown in the preview.',
+    'Split PDF':'Creates a new PDF of the pages you select, or one PDF per part in a ZIP. Pages are copied, not converted.',
+    'Compress PDF':'Re-encodes the images inside the PDF at a lower resolution. Text and drawings stay selectable. Only a KB target that cannot be met otherwise turns pages into images. If the result is not smaller, nothing is downloaded.',
+    'Remove pages':'Creates a new PDF without the pages you remove. The other pages keep their order.',
+    'Organize pages':'Creates a new PDF with the pages in the order and rotation shown in the preview. Pages you delete there are left out.',
     'Images to PDF':'Places each selected photo on its own PDF page.',
     'PDF pages to images':'Renders each PDF page as a separate PNG image download.',
-    'Add a signature':'Adds your typed or cleaned signature image to the chosen page at the position you click.',
+    'Add a signature':'Adds your typed, drawn or cleaned signature image to the chosen page at the position you click.', 'Annotate PDF':'Adds highlights, notes, text, shapes and drawings as standard PDF annotations that other PDF apps can show, edit or delete. Flatten burns them into the pages instead.',
     'Edit PDF text':'Replaces selectable text you click in the preview. Matching font runs are combined; longer replacements wrap within the text column while preserving font and size. Exports stop when space is insufficient.',
-    'Redact a PDF':'Rebuilds every page as an image and burns your marked areas into the output.',
+    'Redact a PDF':'Rebuilds only the pages you mark as images, with the marked areas burned in. Other pages keep their text.',
     'Resize passport photo':'Resizes the photo to your pixel dimensions and exports a JPEG at the selected quality.',
     'HEIC to JPG':'Converts the selected image to a JPEG at its original pixel dimensions.',
-    'Extract PDF text':'Uses OCR to return recognized text from the PDF pages. It does not create a searchable PDF.',
-    'Compare documents':'Checks whether text extracted from two PDFs matches. It does not compare page layout or images.'
+    'Extract PDF text':'Uses OCR to return recognized text from the PDF pages. Choose Searchable PDF to keep the pages and add hidden, selectable text to scanned ones.',
+    'Add watermark':'Adds your text or image to the chosen pages as shown in the preview. Text stays selectable; the original content is kept.',
+    'Add page numbers':'Adds a page number to each chosen page at the spot shown in the preview. Numbers are real, selectable text.',
+    'Protect PDF':'Saves an AES-256 encrypted copy that needs your password to open. Nobody can recover a forgotten password, so keep it safe.',
+    'Compare documents':'Checks whether text extracted from two PDFs matches. It does not compare page layout or images.', ...ShoshinConvert.describe
   };
-  function updateChangeSummary(){const p=document.getElementById('changeText');if(!p)return;let text=changeDescriptions[current[1]]||'Choose a tool to see how it changes your file.';if(current[1]==='Split PDF'||current[1]==='Remove pages'){const value=document.getElementById('range')?.value;if(value)text+=(current[1]==='Split PDF'?` Keeping pages ${value}.`:` Removing pages ${value}.`) }if(current[1]==='Compress PDF'){const q=document.getElementById('quality')?.value;const kb=document.getElementById('targetKb')?.value;if(kb)text=`Makes the PDF ${kb} KB or smaller at the best quality that fits. Text stays selectable only if the PDF fits without converting pages to images.`;else if(q)text+=` JPEG quality: ${Math.round(+q*100)}%.`}if(current[1]==='Resize passport photo'){const w=document.getElementById('width')?.value||413,h=document.getElementById('height')?.value||531,q=document.getElementById('quality')?.value||.9;const maxSize=document.getElementById('maxKb')?.value;text=`Resizes to ${w} × ${h} pixels without stretching and exports a JPEG at ${maxSize?`up to ${Math.round(+q*100)}% quality, ${maxSize} KB or smaller`:`${Math.round(+q*100)}% quality`}.`}if(current[1]==='Add a signature'){const page=document.getElementById('signaturePage')?.value||1,mode=document.getElementById('signatureMode')?.value==='image'?'your uploaded signature image':'your typed signature';text=`Adds ${mode} to page ${page} at the placement shown in the preview.`}if(current[1]==='Edit PDF text'){const count=[...textEdits.values()].reduce((n,m)=>n+m.size,0);text=selectedTextItem?`Page ${selectedTextItem.page}: “${selectedTextItem.item.str}” will be replaced with “${document.getElementById('textReplacement')?.value??selectedTextItem.item.str}”. ${count} text change${count===1?'':'s'} queued.`:'Click existing selectable text in the preview to choose a replacement.'}if(current[1]==='Extract PDF text'){const lang=document.getElementById('ocrLang')?.selectedOptions[0]?.text;if(lang)text+=` Recognition language: ${lang}.`}p.textContent=text}
+  function updateChangeSummary(){const p=document.getElementById('changeText');if(!p)return;let text=changeDescriptions[current[1]]||'Choose a tool to see how it changes your file.';if(current[1]==='Split PDF'||current[1]==='Remove pages'){const value=document.getElementById('range')?.value;if(value)text+=(current[1]==='Split PDF'?` Keeping pages ${value}.`:` Removing pages ${value}.`) }if(current[1]==='Compress PDF'){const level=COMPRESS[document.getElementById('compressLevel')?.value];const kb=document.getElementById('targetKb')?.value;if(kb)text=`Makes the PDF ${kb} KB or smaller at the best quality that fits. Text stays selectable only if the PDF fits without converting pages to images.`;else if(level)text+=` Images at up to ${level.dpi} dpi, JPEG quality ${Math.round(level.q*100)}%.`}if(current[1]==='Resize passport photo'){const w=document.getElementById('width')?.value||413,h=document.getElementById('height')?.value||531,q=document.getElementById('quality')?.value||.9;const maxSize=document.getElementById('maxKb')?.value;text=`Resizes to ${w} × ${h} pixels without stretching and exports a JPEG at ${maxSize?`up to ${Math.round(+q*100)}% quality, ${maxSize} KB or smaller`:`${Math.round(+q*100)}% quality`}.`}if(current[1]==='Add a signature'){const page=document.getElementById('signaturePage')?.value||1,mode=({image:'your uploaded signature image',draw:'your drawn signature'})[document.getElementById('signatureMode')?.value]||'your typed signature';text=`Adds ${mode} to page ${page} at the placement shown in the preview.`}if(current[1]==='Edit PDF text'){const count=[...textEdits.values()].reduce((n,m)=>n+m.size,0);text=selectedTextItem?`Page ${selectedTextItem.page}: “${selectedTextItem.item.str}” will be replaced with “${document.getElementById('textReplacement')?.value??selectedTextItem.item.str}”. ${count} text change${count===1?'':'s'} queued.`:count?`${count} change${count===1?'':'s'} queued. Download, or switch tools to keep ${count===1?'it':'them'} in the document.`:'Click text on the page to edit it, or add a text box.'}if(current[1]==='Extract PDF text'){const lang=document.getElementById('ocrLang')?.selectedOptions[0]?.text;if(lang)text+=` Recognition language: ${lang}.`}p.textContent=text}
   // KB means 1000 bytes here, so a result also fits forms that count 1024.
   const kbLimit=id=>{const raw=document.getElementById(id)?.value;if(!raw)return 0;if(!(+raw>0))throw Error('Enter a size in KB above 0.');return +raw*1000};
   const toBlob=(canvas,type,q)=>new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('This file is too large for your browser to process.')),type,q));
-  async function openImage(file){const load=async blob=>{const img=new Image();img.src=URL.createObjectURL(blob);try{await img.decode()}catch(e){URL.revokeObjectURL(img.src);throw e}return img};try{return await load(file)}catch(e){if(!/hei[cf]/i.test(file.type+file.name))throw Error('Your browser could not open this image.');if(!window.HeicTo)await loadScript('/vendor/heic-to-1.6.7/heic-to.js','the HEIC converter');let jpg;try{jpg=await HeicTo({blob:file,type:'image/jpeg',quality:.95})}catch(err){throw Error('This HEIC photo could not be converted.')}return load(jpg)}}
-  function photoToCanvas(img,w,h,fit){const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d'),iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height,scale=(fit==='whole'?Math.min:Math.max)(w/iw,h/ih);ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(img,(w-iw*scale)/2,fit==='top'?0:(h-ih*scale)/2,iw*scale,ih*scale);return c}
+  async function openImage(file){const load=async blob=>{const img=new Image();img.src=URL.createObjectURL(blob);try{await img.decode();if(img.naturalWidth*img.naturalHeight>32e6)throw new RangeError('Image exceeds 32 megapixels. Resize it before opening.')}catch(e){URL.revokeObjectURL(img.src);throw e}return img};try{return await load(file)}catch(e){if(e instanceof RangeError)throw e;if(!/hei[cf]/i.test(file.type+file.name))throw Error('Your browser could not open this image.');if(!window.HeicTo)await loadScript('/vendor/heic-to-1.6.7/heic-to.js','the HEIC converter');let jpg;try{jpg=await HeicTo({blob:file,type:'image/jpeg',quality:.95})}catch(err){throw Error('This HEIC photo could not be converted.')}return load(jpg)}}
+  function photoToCanvas(img,w,h,fit){const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d'),iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height,scale=(fit==='whole'?Math.min:Math.max)(w/iw,h/ih);ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.imageSmoothingQuality='high';ctx.drawImage(halveTo(img,iw,ih,iw*scale,ih*scale),(w-iw*scale)/2,fit==='top'?0:(h-ih*scale)/2,iw*scale,ih*scale);return c}
+  // One big downscale skips pixels, so thin signature lines turn dashed; halving first keeps them solid.
+  function halveTo(img,iw,ih,tw,th){let src=img;while(iw/2>=tw&&ih/2>=th){iw=Math.round(iw/2);ih=Math.round(ih/2);const n=document.createElement('canvas');n.width=iw;n.height=ih;const x=n.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(src,0,0,iw,ih);src=n}return src}
   async function jpegWithin(canvas,q,limit,min=0){let blob=await toBlob(canvas,'image/jpeg',q);if(limit&&blob.size>limit){let lo=.1,hi=q;blob=await toBlob(canvas,'image/jpeg',lo);if(blob.size>limit)throw Error(`This image needs at least ${Math.ceil(blob.size/1000)} KB at these dimensions. Use smaller dimensions or a higher limit.`);for(let i=0;i<7;i++){const mid=(lo+hi)/2,next=await toBlob(canvas,'image/jpeg',mid);if(next.size<=limit){lo=mid;blob=next}else hi=mid}q=lo}else if(blob.size<min&&q<1)return jpegWithin(canvas,1,limit,min);return blob.size<min?{blob:await padJpeg(blob,min),q,padded:true}:{blob,q}}
   // Minimums use 1024 bytes per KB and maximums 1000, so results pass whichever way a form counts.
   const kbRange=(min,max)=>{if(max&&min*1024>max*1000)throw Error('The minimum size must be below the maximum size.');return [max*1000,min*1024]};
@@ -345,14 +404,26 @@
   function fitPhoto(img,{w,h,fit,clean,strip}){let source=img;if(clean){source=inkCache.get(img);if(source===undefined)inkCache.set(img,source=inkOnly(img));if(!source)throw Error('No dark ink found. Use dark ink on light paper.');fit='whole'}const photoHeight=strip?h-Math.round(h*.13):h,canvas=photoToCanvas(source,w,photoHeight,fit);if(!strip)return canvas;const out=newCanvas(w,h);out.getContext('2d').drawImage(canvas,0,0);drawStrip(out,strip);return out}
   const inkCache=new WeakMap();
   function makePhoto(img){const val=id=>document.getElementById(id).value,w=+val('width'),h=+val('height'),q=+val('quality');if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>6000||h>6000||w*h>16000000||q<.1||q>1)throw Error('Use dimensions up to 6,000 px and a total of 16 megapixels; JPEG quality must be 0.1–1.');const strip=[val('stripName').trim(),val('stripDate').split('-').reverse().join('-')].filter(Boolean).join('  '),[limit,min]=kbRange(kbLimit('minKb')/1000,kbLimit('maxKb')/1000);return jpegWithin(fitPhoto(img,{w,h,fit:val('photoFit'),clean:val('photoClean'),strip}),q,limit,min)}
-  function formNote(host,form,text=''){host.replaceChildren();const link=document.createElement('a');link.href=form.source;link.target='_blank';link.rel='noopener';link.style.cssText='color:inherit;text-decoration:underline';host.style.color='inherit';link.textContent='Official notice';host.append(text?text+' ':'',link,`, last checked ${form.checked}. Rules change, so confirm them on your form.`);host.hidden=false}
-  function applyPreset(){const [formId,fileId]=document.getElementById('preset').value.split('/'),form=FORMS.find(f=>f.id===formId),spec=form?.files.find(f=>f.id===fileId),note=document.getElementById('presetNote');if(!spec){note.hidden=true;return}const values={width:spec.px[0],height:spec.px[1],minKb:spec.min||'',maxKb:spec.max,photoFit:spec.kind==='photo'?'center':'whole',photoClean:spec.kind==='photo'?'':'ink',stripName:'',stripDate:''};for(const id in values)document.getElementById(id).value=values[id];formNote(note,form,spec.note);updatePhotoPreview()}
+  function formNote(host,form,text=''){host.replaceChildren();const link=document.createElement('a');link.href=form.source;link.target='_blank';link.rel='noopener noreferrer';link.style.cssText='color:inherit;text-decoration:underline';host.style.color='inherit';link.textContent='Official notice';const due = Date.now() >= Date.parse(form.reviewBy+'T00:00:00Z');
+    host.append(due?'Review overdue. Confirm these settings on the portal first. ':'',text?text+' ':'',link,`, checked ${form.checked}. `, 'Check manually — '+form.manual.join(' '));host.hidden=false}
+  function applyPreset(){const [formId,fileId]=document.getElementById('preset').value.split('/'),form=FORMS.find(f=>f.id===formId),spec=form?.files.find(f=>f.id===fileId),note=document.getElementById('presetNote');if(!spec){note.hidden=true;return}const values={width:spec.px[0],height:spec.px[1],minKb:spec.min||'',maxKb:spec.max,photoFit:spec.kind==='photo'?'center':'whole',photoClean:spec.kind==='photo'?'':'ink',stripName:'',stripDate:''};for(const id in values)document.getElementById(id).value=values[id];formNote(note,form,[spec.basis==='derived'?'Pixel values calculated from physical dimensions at 200 DPI. Verify DPI separately.':spec.basis==='suggested'?'Suggested dimensions. The portal may allow other sizes.':'Dimensions from the notice.',spec.note].filter(Boolean).join(' '));updatePhotoPreview()}
   async function preparePhotoPreview(){const file=files[0];photoImage=null;try{const img=await openImage(file);if(files[0]!==file||current[1]!=='Resize passport photo'){URL.revokeObjectURL(img.src);return}if(photoImageUrl)URL.revokeObjectURL(photoImageUrl);photoImageUrl=img.src;photoImage=img;document.getElementById('photoOriginal').src=photoImageUrl;document.getElementById('photoPreview').hidden=false;updatePhotoPreview()}catch(e){if(files[0]===file)status.textContent=e.message}}
   async function updatePhotoPreview(){updateChangeSummary();if(!photoImage)return;const seq=++photoPreviewSeq,stats=document.getElementById('photoStats');try{const {blob,q,padded}=await makePhoto(photoImage);if(seq!==photoPreviewSeq)return;const preview=document.getElementById('photoCanvas');if(preview){if(preview.dataset.url)URL.revokeObjectURL(preview.dataset.url);preview.dataset.url=URL.createObjectURL(blob);preview.src=preview.dataset.url}stats.textContent=`Output preview: ${document.getElementById('width').value} × ${document.getElementById('height').value} px · JPEG quality ${Math.round(q*100)}% · size ${(blob.size/1000).toFixed(1)} KB${padded?' (filled up to the minimum)':''}`}catch(e){if(seq===photoPreviewSeq&&stats)stats.textContent=e.message}}
   async function removeSignatureBackground(file){const img=await openImage(file),ink=inkOnly(img);URL.revokeObjectURL(img.src);if(!ink)throw Error('No dark signature found. Use a dark signature on a light background.');return toBlob(ink,'image/png')}
   function textImage(text,font='italic 100px Georgia,serif'){const c=document.createElement('canvas'),ctx=c.getContext('2d');ctx.font=font;c.width=Math.ceil(ctx.measureText(text).width)+40;c.height=180;ctx.font=font;ctx.fillStyle='#202020';ctx.textBaseline='middle';ctx.fillText(text,20,90);return toBlob(c,'image/png')}
-  function updateSignatureMarker(){if(!signaturePositions.has(+(document.getElementById('signaturePage')?.value||1)))signaturePositions.set(+(document.getElementById('signaturePage')?.value||1),[.5,.5]);const page=+(document.getElementById('signaturePage')?.value||1),pos=signaturePositions.get(page),r=signCanvas.getBoundingClientRect(),stage=signStage.getBoundingClientRect(),left=((signCanvas.offsetLeft+pos[0]*r.width)/stage.width)*100,top=((signCanvas.offsetTop+pos[1]*r.height)/stage.height)*100,imageMode=document.getElementById('signatureMode')?.value==='image';signatureMarker.style.left=left+'%';signatureMarker.style.top=top+'%';signatureMarker.style.display=imageMode&&signatureUrl?'block':'none';if(imageMode&&signatureUrl)signatureMarker.src=signatureUrl;signatureTextMarker.style.left=left+'%';signatureTextMarker.style.top=top+'%';signatureTextMarker.style.display=!imageMode?'block':'none';signatureTextMarker.textContent=document.getElementById('signature')?.value||'Your signature';updateChangeSummary()}
-  async function renderSignaturePage(){if(!files.length)return;try{const doc=await pdfjsLib.getDocument({isEvalSupported:false,data:await bytes(files[0])}).promise;signaturePageCount=doc.numPages;const control=document.getElementById('signaturePage');control.max=doc.numPages;if(+control.value>doc.numPages)control.value=doc.numPages;const pageNum=Math.max(1,Math.min(doc.numPages,+control.value||1)),page=await doc.getPage(pageNum),base=page.getViewport({scale:1}),vp=page.getViewport({scale:Math.min(1.15,660/base.width)});signCanvas.width=vp.width;signCanvas.height=vp.height;await page.render({canvasContext:signCanvas.getContext('2d'),viewport:vp}).promise;updateSignatureMarker()}catch(e){status.textContent='Could not preview this PDF. '+e.message}}
+  // Signature, Fill PDF form and Redact draw every page in one scroll through preview.js. Edit PDF text keeps #signStage.
+  let toolView=null,toolDoc=null;
+  const toolPages=byId('toolPages');
+  function closeToolPages(keepBar){toolPages.classList.remove('draw-mode');if(!keepBar)document.querySelector('.page-tools')?.remove();toolView?.destroy();if(toolDoc?.own)toolDoc.doc.destroy().catch(()=>{});toolView=toolDoc=null;toolPages.hidden=true;signStage.hidden=false;signStage.append(signatureMarker,signatureTextMarker)}
+  async function openToolPages(doc,{own=false,...options}){closeToolPages(true);toolDoc={doc,own};signStage.hidden=true;toolPages.hidden=false;const view=toolView=(options.mount||mountPdfPages)(toolPages,doc,{label:'PDF page',...options});await view.ready;return view}
+  ShoshinConvert.init({files:()=>files,open:openToolPages});
+  ShoshinPageTools.init({files:()=>files,leftOut:()=>leftOut,applying:()=>applying,open:openToolPages,moveFile(from,to){files.splice(to,0,...files.splice(from,1));if(byId('fileList'))renderFileList()}});
+  function pageLayer(slot,n){const layer=document.createElement('div');layer.className='page-layer';layer.dataset.page=n;slot.append(layer);return layer}
+  function updateSignatureMarker(){const page=+(document.getElementById('signaturePage')?.value||1);if(!signaturePositions.has(page))signaturePositions.set(page,[.5,.5]);const pos=signaturePositions.get(page),layer=toolView?.slot(page)?.querySelector('.page-layer'),imageMode=document.getElementById('signatureMode')?.value!=='typed';if(layer)layer.append(signatureMarker,signatureTextMarker);signatureMarker.style.left=signatureTextMarker.style.left=pos[0]*100+'%';signatureMarker.style.top=signatureTextMarker.style.top=pos[1]*100+'%';signatureMarker.style.display=layer&&imageMode&&signatureUrl?'block':'none';if(imageMode&&signatureUrl)signatureMarker.src=signatureUrl;signatureTextMarker.style.display=layer&&!imageMode?'block':'none';signatureTextMarker.textContent=document.getElementById('signature')?.value||'Your signature';updateChangeSummary()}
+  async function renderSignaturePage(){if(!files.length)return;const file=files[0];try{const doc=await Processing.pdf({isEvalSupported:false,data:await bytes(file)}).promise;if(files[0]!==file||current[1]!=='Add a signature')return doc.destroy();signaturePageCount=doc.numPages;const control=document.getElementById('signaturePage');control.max=doc.numPages;if(+control.value>doc.numPages)control.value=doc.numPages;await openToolPages(doc,{own:true,decorate:(slot,n,view)=>{const layer=pageLayer(slot,n);let down;layer.onpointerdown=e=>{const r=layer.getBoundingClientRect();down=[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height];control.value=n};/* read at pointerdown: the page field's change (fired by this click's blur) must not scroll first */layer.onpointercancel=()=>{down=null};
+      layer.onpointerup=e=>{if(e.pointerType==='touch'&&down)place(e)};
+      layer.onclick=e=>{if(down||!e.detail)place(e)};
+      const place=e=>{const r=layer.getBoundingClientRect(),[fx,fy]=down||[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height];down=null;markEdited();control.value=n;signaturePositions.set(n,Object.assign([fx,fy],{pdf:view.convertToPdfPoint(fx*view.width,fy*view.height)}));updateSignatureMarker()}}});if(+control.value>1)toolView.goTo(+control.value);updateSignatureMarker()}catch(e){status.textContent='Could not preview this PDF. '+e.message}}
   async function prepareSignaturePreview(){await renderSignaturePage()}
   async function prepareTextEditPreview(){selectedTextItem=null;textEdits.clear();document.getElementById('textReplacement').value='';const pageInput=document.getElementById('textEditPage');try{const doc=await pdfjsLib.getDocument({isEvalSupported:false,data:await bytes(files[0])}).promise;textPageCount=doc.numPages;pageInput.max=doc.numPages;pageInput.value='1';await renderTextEditPage()}catch(e){status.textContent='Could not open this PDF. '+e.message}}
   async function renderTextEditPage(){if(!files.length)return;try{selectedTextItem=null;flowPreviewOffset=0;document.getElementById('textReplacement').value='';signHelp.textContent='Click existing text in the preview to select it for replacement.';signCanvas.onclick=null;signatureMarker.style.display='none';signatureTextMarker.style.display='none';signStage.querySelectorAll('.pdf-text-choice').forEach(x=>x.remove());const pageNum=Math.max(1,Math.min(textPageCount,+document.getElementById('textEditPage').value||1)),doc=await pdfjsLib.getDocument({isEvalSupported:false,data:await bytes(files[0])}).promise,page=await doc.getPage(pageNum),base=page.getViewport({scale:1}),vp=page.getViewport({scale:Math.min(1.15,660/base.width)});signCanvas.width=vp.width;signCanvas.height=vp.height;await page.render({canvasContext:signCanvas.getContext('2d'),viewport:vp}).promise;const content=await page.getTextContent(),sx=signCanvas.clientWidth/signCanvas.width,sy=signCanvas.clientHeight/signCanvas.height;let index=0;const occurrences=new Map();for(const item of content.items){if(!item.str||!item.str.trim())continue;const tx=pdfjsLib.Util.transform(vp.transform,item.transform),height=Math.max(7,Math.hypot(tx[2],tx[3])),x=Math.max(0,tx[4]),y=Math.max(0,tx[5]-height),w=Math.max(height*.4,item.width*vp.scale),box={x:x/vp.width,y:y/vp.height,w:Math.min(w,vp.width-x)/vp.width,h:Math.min(height,vp.height-y)/vp.height},button=document.createElement('button');button.type='button';button.className='pdf-text-choice';button.textContent=item.str;button.title='Replace: '+item.str;button.dataset.box=JSON.stringify({x,y,w,height});button.dataset.page=pageNum;button.dataset.index=index;button.style.left=(signCanvas.offsetLeft+x*sx)+'px';button.style.top=(signCanvas.offsetTop+y*sy)+'px';button.style.width=(Math.max(8,w*sx))+'px';button.style.height=(Math.max(8,height*sy))+'px';const itemIndex=index++,occurrence=occurrences.get(item.str)||0;occurrences.set(item.str,occurrence+1);try{const font=page.commonObjs.get(item.fontName);button.dataset.font=font.loadedName||''}catch{}button.onclick=()=>{selectedTextItem={page:pageNum,index:itemIndex,item,box,occurrence,sourceItems:content.items.filter(x=>x.str?.trim())};const edits=textEdits.get(pageNum),edit=edits?.get(itemIndex);document.getElementById('textReplacement').value=edit?.replacement??item.str;document.getElementById('textColumnWidth').value=edit?.columnWidth||'';document.getElementById('flowParagraph').checked=edit?.paragraphFlow!==false;signStage.querySelectorAll('.pdf-text-choice').forEach(el=>el.classList.remove('is-selected'));button.classList.add('is-selected');updateChangeSummary()};const saved=textEdits.get(pageNum)?.get(itemIndex);if(saved)button.classList.add('is-selected');signStage.append(button)}previewTextEdits();signStage.classList.remove('native-text-preview');scheduleNativePreview();if(!content.items.some(item=>item.str?.trim()))signHelp.textContent='No selectable text was found on this page. Scanned pages need OCR first.';updateChangeSummary()}catch(e){status.textContent='Could not preview this PDF. '+e.message}}
@@ -366,21 +437,75 @@
     function connected(a,b){const ay=a.transform[5],by=b.transform[5],h=Math.max(fontsize(a),fontsize(b));if(Math.abs(ay-by)<h*.55)return b.transform[4]>=a.transform[4]-1;return ay>by&&ay-by<h*2&&Math.abs(a.transform[4]-b.transform[4])<h*2&&Math.max(fontsize(a),fontsize(b))/Math.min(fontsize(a),fontsize(b))<1.3;}
     let first=at,last=at;while(first>0&&connected(items[first-1],items[first]))first--;while(last+1<items.length&&connected(items[last],items[last+1]))last++;
     const original=items.slice(first,last+1).map(x=>x.str).join(' ').replace(/\s+/g,' ').trim(),prior=byId('textReplacement').value,changed=prior!==selected.item.str;let replacement=original;if(changed){const offset=original.indexOf(selected.item.str);if(offset>=0)replacement=original.slice(0,offset)+prior+original.slice(offset+selected.item.str.length);}
-    const map=textEdits.get(selected.page);if(map)map.delete(selected.index);selectedTextItem={...selected,index:first,item:{...items[first],str:original},occurrence:0};byId('textReplacement').value=replacement;byId('flowParagraph').checked=true;flowPreviewOffset=0;saveTextReplacement();signHelp.textContent='Whole paragraph selected. Review the text before editing; unchanged words retain their original styles.';
+    const map=textEdits.get(selected.page);if(map)map.delete(selected.index);selectedTextItem={...selected,index:first,item:{...items[first],str:original},occurrence:0};byId('textReplacement').value=replacement;byId('flowParagraph').checked=true;saveTextReplacement();signHelp.textContent='Whole paragraph selected. Review the text before editing; unchanged words retain their original styles.';
   }
-  function saveTextReplacement(){if(!selectedTextItem)return;const {page,index,item,box,occurrence}=selectedTextItem,value=document.getElementById('textReplacement').value;let edits=textEdits.get(page);if(!edits){edits=new Map();textEdits.set(page,edits)}const columnWidth=Number(document.getElementById('textColumnWidth').value)||0;if(value===item.str&&!columnWidth)edits.delete(index);else edits.set(index,{box,original:item.str,replacement:value,occurrence,columnWidth,paragraphFlow:byId('flowParagraph').checked,anchor:{x:item.transform[4],y:item.transform[5]}});previewTextEdits();updateChangeSummary();textCheckpoint();scheduleNativePreview()}
-  const download = (blob,name) => {if(applying){pendingResult={blob,name};return}const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)};
-  const pageList = (value,max) => {const out=new Set();for(const part of value.split(',').map(x=>x.trim()).filter(Boolean)){const m=part.match(/^(\d+)(?:\s*-\s*(\d+))?$/);if(!m)throw Error('Use pages like 1-3, 5.');let a=+m[1],b=+(m[2]||m[1]);if(a<1||b<a||b>max)throw Error(`Page numbers must be between 1 and ${max}.`);for(let n=a;n<=b;n++)out.add(n-1)}return [...out]};
-  const pageSet = (value,max) => pageList(value,max).sort((a,b)=>a-b);
-  async function renderPage(page,scale){const base=page.getViewport({scale:1}),vp=page.getViewport({scale:Math.min(scale,Math.sqrt(16000000/(base.width*base.height)))}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;return c}
+  function saveTextReplacement(){if(!selectedTextItem)return;const {page,index,item,box,occurrence}=selectedTextItem,value=document.getElementById('textReplacement').value;let edits=textEdits.get(page);if(!edits){edits=new Map();textEdits.set(page,edits)}const columnWidth=Number(document.getElementById('textColumnWidth').value)||0;const offset=edits.get(index)?.offset;if(value===item.str&&!columnWidth&&!offset)edits.delete(index);else edits.set(index,{box,original:item.str,replacement:value,occurrence,columnWidth,paragraphFlow:!offset&&byId('flowParagraph').checked,anchor:{x:item.transform[4],y:item.transform[5]},offset});previewTextEdits();updateChangeSummary();textCheckpoint();scheduleNativePreview()}
+  const downloadSuffix={'Merge PDFs':'merged','Split PDF':'split','Remove pages':'pages-removed','Fill PDF form':'filled','Resize passport photo':'resized'};
+  const outputName=name=>{const origin=(revisions[0]?.files[0]||files[0])?.name;if(!origin||!name.startsWith('shoshin'))return name;const stem=origin.replace(/\.[^.]+$/,'').replace(/-edited$/,'');return name.replace(/^shoshin(-[^.]+)?/,(m,suffix)=>stem+(suffix||(downloadSuffix[current[1]]?'-'+downloadSuffix[current[1]]:'')))};
+  const download = (blob,name) => {Processing.check();name=outputName(name);if(applying){pendingResult={blob,name};return}saveBlob(blob,name)};
+  const saveBlob = (blob,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)};
+  async function renderPage(page,scale){const vp=Processing.viewport(page,scale),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;return c}
   // Builds a PDF from page JPEGs, trying each quality in turn, and returns the first result within the limit.
   // Each page is {width, height, draw(scale)}, where draw returns a canvas.
-  async function rasterPdf(sources,scale,qualities,limit){const pages=[];for(const [n,{width,height,draw}] of sources.entries()){status.textContent=`Working on page ${n+1} of ${sources.length}…`;const canvas=await draw(scale),blobs=[];for(const q of qualities)blobs.push(await toBlob(canvas,'image/jpeg',q));canvas.width=canvas.height=0;pages.push({width,height,blobs})}for(let i=0;i<qualities.length;i++){if(pages.reduce((sum,p)=>sum+p.blobs[i].size,0)>limit)continue;const out=await PDFDocument.create();for(const {width,height,blobs} of pages){const img=await out.embedJpg(await blobs[i].arrayBuffer());out.addPage([width,height]).drawImage(img,{x:0,y:0,width,height})}const data=await out.save();if(data.length<=limit)return data}return null}
-  async function pdfPages(blob){const doc=await pdfjsLib.getDocument({isEvalSupported:false,data:await bytes(blob)}).promise,pages=[];for(let n=1;n<=doc.numPages;n++){const page=await doc.getPage(n),{width,height}=page.getViewport({scale:1});pages.push({width,height,draw:scale=>renderPage(page,scale)})}return pages}
+  async function rasterPdf(sources,scale,qualities,limit){const pages=[];for(const [n,{width,height,draw}] of sources.entries()){await Processing.step('Rendering page',n+1,sources.length);status.textContent=`Working on page ${n+1} of ${sources.length}…`;const canvas=await draw(scale),blobs=[];for(const q of qualities)blobs.push(await toBlob(canvas,'image/jpeg',q));canvas.width=canvas.height=0;pages.push({width,height,blobs})}for(let i=0;i<qualities.length;i++){if(pages.reduce((sum,p)=>sum+p.blobs[i].size,0)>limit)continue;const out=await PDFDocument.create();for(const {width,height,blobs} of pages){const img=await out.embedJpg(await blobs[i].arrayBuffer());out.addPage([width,height]).drawImage(img,{x:0,y:0,width,height})}const data=await out.save();if(data.length<=limit)return data}return null}
+  async function pdfPages(blob){const doc=await Processing.pdf({isEvalSupported:false,data:await bytes(blob)},true).promise,pages=[];for(let n=1;n<=doc.numPages;n++){const page=await doc.getPage(n),{width,height}=page.getViewport({scale:1});pages.push({width,height,draw:scale=>renderPage(page,scale)})}return pages}
   async function fitPages(pages,limit){for(const scale of [2,1.5,1.1,.8]){const data=await rasterPdf(pages,scale,[.85,.7,.55,.4],limit);if(data)return {data,note:scale<1.5?' Quality was reduced a lot to fit, so check that small text is readable.':' Check that small text is readable.'}}throw Error('This PDF cannot reach that size and stay readable. Remove pages, split it, or use a higher target.')}
   async function fitPdf(blob,limit){try{const data=await (await PDFDocument.load(await bytes(blob))).save();if(data.length<=limit)return {data,note:' Text is still selectable.'}}catch(e){/* pdf-lib cannot re-save every PDF; page images still work */}return fitPages(await pdfPages(blob),limit)}
-  async function compressPdf(file){const limit=kbLimit('targetKb');if(!limit){const q=Math.max(.2,Math.min(.95,+document.getElementById('quality').value||.65)),data=await rasterPdf(await pdfPages(file),1.5,[q],file.size-1);if(!data)throw Error('This PDF is already smaller than its compressed version, so nothing was downloaded. Use your original file.');return {data,note:''}}if(file.size<=limit)throw Error(`This PDF is already ${(file.size/1000).toFixed(1)} KB, within your target. Use your original file.`);return fitPdf(file,limit)}
+  // Compress: re-encode embedded images at a target resolution and leave text and drawings as vectors.
+  const COMPRESS={recommended:{dpi:150,q:.75},strong:{dpi:100,q:.6},extreme:{dpi:72,q:.45}};
+  const pdfName=o=>o instanceof PDFLib.PDFName?o.toString():'';
+  // Decodes one image XObject to a canvas-ready source, or null when it is a kind we leave alone (masks, CMYK, palettes, predictors).
+  async function imageSource(ctx,s){const d=s.dict,get=k=>ctx.lookup(d.get(PDFName.of(k))),f=get('Filter'),filters=f instanceof PDFLib.PDFArray?f.asArray().map(pdfName):f?[pdfName(f)]:[];
+    if(filters.length>1||get('ImageMask')?.asBoolean?.()||get('Decode')||get('Mask') instanceof PDFLib.PDFArray||get('BitsPerComponent')?.asNumber()!==8)return null;
+    const cs=get('ColorSpace'),csName=cs instanceof PDFLib.PDFArray?pdfName(cs.get(0)):pdfName(cs),comps={'/DeviceRGB':3,'/DeviceGray':1,'/ICCBased':cs instanceof PDFLib.PDFArray&&ctx.lookup(cs.get(1))?.dict?.get(PDFName.of('N'))?.asNumber()}[csName];
+    if(comps!==1&&comps!==3)return null;const w=get('Width').asNumber(),h=get('Height').asNumber();
+    if(w*h>32e6||w>16384||h>16384)return null;
+    if(filters[0]==='/DCTDecode')return createImageBitmap(new Blob([s.contents],{type:'image/jpeg'}));
+    if(filters.length&&filters[0]!=='/FlateDecode'||(ctx.lookup(get('DecodeParms')?.get?.(PDFName.of('Predictor')))?.asNumber?.()||1)>1)return null;
+    const raw=filters.length?PDFLib.decodePDFRawStream(s).decode():s.contents;if(raw.length<w*h*comps)return null;const px=new ImageData(w,h),out=px.data;
+    for(let i=0,j=0;i<w*h;i++,j+=comps){const v=raw[j];out[i*4]=v;out[i*4+1]=comps===3?raw[j+1]:v;out[i*4+2]=comps===3?raw[j+2]:v;out[i*4+3]=255}
+    return createImageBitmap(px)}
+  async function shrinkImages(data,{dpi,q}){const pdf=await PDFDocument.load(data,{updateMetadata:false}),ctx=pdf.context,need=new Map(),forms=new Set();
+    // shortcut: assumes each image is drawn at most as large as its page (aspect kept), so small logos keep more pixels than they need; reading every draw's matrix would be exact.
+    const visit=(res,pw,ph)=>{const xo=ctx.lookup(res?.get?.(PDFName.of('XObject')));if(!(xo instanceof PDFLib.PDFDict))return;for(const [,ref] of xo.entries()){const s=ref instanceof PDFLib.PDFRef&&ctx.lookup(ref);if(!(s instanceof PDFLib.PDFRawStream))continue;const sub=pdfName(s.dict.get(PDFName.of('Subtype')));
+      if(sub==='/Form'&&!forms.has(ref.tag)){forms.add(ref.tag);visit(ctx.lookup(s.dict.get(PDFName.of('Resources'))),pw,ph)}
+      else if(sub==='/Image'){const w=ctx.lookup(s.dict.get(PDFName.of('Width')))?.asNumber(),h=ctx.lookup(s.dict.get(PDFName.of('Height')))?.asNumber();if(!w||!h)continue;const scale=Math.min(1,dpi/72*Math.min(pw/w,ph/h));need.set(ref.tag,{ref,s,w,h,scale:Math.max(scale,need.get(ref.tag)?.scale||0)})}}};
+    for(const page of pdf.getPages()){const {width,height}=page.getSize();visit(page.node.Resources(),width,height)}
+    let images=0;for(const [i,{ref,s,w,h,scale}] of [...need.values()].entries()){await Processing.step('Compressing image',i+1,need.size);status.textContent=`Re-encoding image ${i+1} of ${need.size}…`;let src;try{src=await imageSource(ctx,s)}catch(e){src=null}if(!src)continue;
+      const c=document.createElement('canvas'),nw=c.width=Math.max(1,Math.round(w*scale)),nh=c.height=Math.max(1,Math.round(h*scale));const g=c.getContext('2d');g.imageSmoothingQuality='high';g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(src,0,0,c.width,c.height);src.close?.();
+      const jpg=new Uint8Array(await (await toBlob(c,'image/jpeg',q)).arrayBuffer());c.width=c.height=0;if(jpg.length>=s.contents.length*.95)continue;
+      const dict={Type:'XObject',Subtype:'Image',Width:nw,Height:nh,ColorSpace:'DeviceRGB',BitsPerComponent:8,Filter:'DCTDecode'},keep=['SMask','Mask','Interpolate','Intent'];
+      const next=ctx.stream(jpg,dict);for(const k of keep){const v=s.dict.get(PDFName.of(k));if(v)next.dict.set(PDFName.of(k),v)}ctx.assign(ref,next);images++}
+    dropUnreachable(pdf);return {data:await pdf.save({useObjectStreams:true,updateFieldAppearances:false}),images,found:need.size}}
+  async function compressPdf(file){const limit=kbLimit('targetKb'),level=document.getElementById('compressLevel')?.value||'recommended',order=Object.keys(COMPRESS),src=await bytes(file);
+    if(limit&&file.size<=limit)throw Error(`This PDF is already ${(file.size/1000).toFixed(1)} KB, within your target. Use your original file.`);
+    let best=null;for(const key of limit?order.slice(order.indexOf(level)):[level]){let r;try{r=await shrinkImages(src,COMPRESS[key])}catch(e){Processing.check();break /* pdf-lib cannot open it; page images below */}r.key=key;if(!best||r.data.length<best.data.length)best=r;if(!limit||r.data.length<=limit||!r.found)break}
+    const said=r=>r.images?` ${r.images} of ${r.found} image${r.found===1?'':'s'} re-encoded at up to ${COMPRESS[r.key].dpi} dpi; text and drawings stay sharp and selectable.`:' No image needed shrinking; the file structure was packed more tightly. Text is still selectable.';
+    if(limit){if(best&&best.data.length<=limit)return {data:best.data,note:said(best)};const fit=await fitPages(await pdfPages(file),limit);return {data:fit.data,note:' Re-encoding images alone could not reach your target, so pages were turned into images and text is no longer selectable.'+fit.note}}
+    if(!best){const data=await rasterPdf(await pdfPages(file),COMPRESS[level].dpi/72,[COMPRESS[level].q],file.size-1);if(!data)throw Error('This PDF is already smaller than its compressed version, so nothing was downloaded. Use your original file.');return {data,note:' This PDF could not be edited in place, so its pages were rebuilt as images and text is no longer selectable.'}}
+    if(best.data.length>=file.size)throw Error(best.found?`This PDF is already smaller than its compressed version (${kb(best.data.length)} against your ${kb(file.size)} original), so nothing was downloaded. Keep your original file, or set a target size.`:`This PDF has no images to shrink and its structure is already compact, so it is already smaller than any compressed version. Nothing was downloaded; keep your original file.`);
+    return {data:best.data,note:said(best)}}
   const kb=n=>(n/1000).toFixed(1)+' KB';
+
+  // Redact: only pages with boxes become images; the rest are kept as they are, with their text, links and fields.
+  const REDACT_DPI=220;
+  // Drops every object the trailer no longer reaches, so a replaced page's text, fonts and field values cannot linger in the file.
+  function dropUnreachable(pdf){const ctx=pdf.context,seen=new Set(),stack=[ctx.trailerInfo.Root,ctx.trailerInfo.Info].filter(Boolean);while(stack.length){let o=stack.pop();if(o instanceof PDFLib.PDFRef){if(seen.has(o.tag))continue;seen.add(o.tag);o=ctx.lookup(o)}if(o instanceof PDFLib.PDFStream)o=o.dict;if(o instanceof PDFLib.PDFDict)for(const [,v] of o.entries())stack.push(v);else if(o instanceof PDFLib.PDFArray)stack.push(...o.asArray())}for(const [ref] of ctx.enumerateIndirectObjects())if(!seen.has(ref.tag))ctx.delete(ref)}
+  async function burnPage(page,boxes){const c=await renderPage(page,REDACT_DPI/72),ctx=c.getContext('2d');ctx.fillStyle='#000';boxes.forEach(r=>ctx.fillRect(Math.floor(r.x*c.width),Math.floor(r.y*c.height),Math.ceil(r.w*c.width)+1,Math.ceil(r.h*c.height)+1));const [png,jpg]=[await toBlob(c,'image/png'),await toBlob(c,'image/jpeg',.9)];c.width=c.height=0;const blob=png.size<=jpg.size?png:jpg;return {isPng:blob===png,data:new Uint8Array(await blob.arrayBuffer()),...(({width,height})=>({width,height}))(page.getViewport({scale:1}))}}
+  async function redactPdf(file){const doc=await Processing.pdf({isEvalSupported:false,data:await bytes(file)}).promise,marked=[...redactions].filter(([n,b])=>b.length&&n<=doc.numPages);let pdf=null;try{pdf=await PDFDocument.load(await bytes(file),{updateMetadata:false})}catch(e){/* encrypted or damaged: rebuild every page as an image below */}
+    try{if(!pdf){const out=await PDFDocument.create();for(let n=1;n<=doc.numPages;n++){status.textContent=`Working on page ${n} of ${doc.numPages}…`;const b=await burnPage(await doc.getPage(n),redactions.get(n)||[]),img=b.isPng?await out.embedPng(b.data):await out.embedJpg(b.data);out.addPage([b.width,b.height]).drawImage(img,{x:0,y:0,width:b.width,height:b.height})}return {data:await out.save(),note:'This PDF could not be edited in place, so every page was rebuilt as an image.'}}
+      const ctx=pdf.context,catalog=pdf.catalog,form=catalog.has(PDFName.of('AcroForm'))?pdf.getForm():null;
+      for(const [i,[n,boxes]] of marked.entries()){await Processing.step('Redacting page',i+1,marked.length);status.textContent=`Redacting page ${n} (${i+1} of ${marked.length})…`;const b=await burnPage(await doc.getPage(n),boxes),node=pdf.getPage(n-1).node,annots=new Set((node.Annots()?.asArray()||[]).map(r=>ctx.lookup(r)));
+        // A form field with a widget on this page would keep its value in the file, so it goes too.
+        if(form)for(const field of form.getFields())if(field.acroField.getWidgets().some(w=>annots.has(w.dict)))form.removeField(field);
+        const img=b.isPng?await pdf.embedPng(b.data):await pdf.embedJpg(b.data);for(const key of node.keys())if(!['/Type','/Parent'].includes(key.toString()))node.delete(key);
+        // Explicit boxes and rotation so nothing is inherited from the page tree; the image is already drawn upright.
+        node.set(PDFName.of('MediaBox'),ctx.obj([0,0,b.width,b.height]));node.set(PDFName.of('CropBox'),ctx.obj([0,0,b.width,b.height]));node.set(PDFName.of('Rotate'),ctx.obj(0));node.set(PDFName.of('Resources'),ctx.obj({XObject:{Im0:img.ref}}));node.set(PDFName.of('Contents'),ctx.register(ctx.stream(`q ${b.width} 0 0 ${b.height} 0 0 cm /Im0 Do Q`)))}
+      // Tagged-PDF structure can repeat page text (ActualText, Alt), so it is removed when anything is redacted.
+      if(marked.length){catalog.delete(PDFName.of('StructTreeRoot'));catalog.delete(PDFName.of('MarkInfo'))}
+      await pdf.flush();dropUnreachable(pdf);const kept=doc.numPages-marked.length;
+      return {data:await pdf.save({updateFieldAppearances:false}),note:!marked.length?'No areas were marked, so every page is unchanged.':`${marked.length} page${marked.length===1?'':'s'} redacted as ${REDACT_DPI} dpi images${kept?`; the other ${kept} kept their text, links and fields`:''}.`}
+    }finally{doc.destroy()}}
 
   // Scan to PDF
   const currentScan=()=>scans[Math.max(0,Math.min(scans.length-1,(+document.getElementById('scanPage')?.value||1)-1))];
@@ -397,25 +522,23 @@
   // Fill PDF form. `values` holds changed fields by name; `notes` holds text added by clicking the page.
   // The built-in PDF fonts only cover Latin text, so anything else is drawn as an image.
   const isLatin=text=>/^[\x20-\x7E\xA0-\xFF\r\n\t]*$/.test(text);
-  async function prepareFill(){const file=files[0];fill?.layer?.remove();fill=null;signCanvas.width=signCanvas.height=0;try{const doc=await pdfjsLib.getDocument({isEvalSupported:false,data:await bytes(file)}).promise;let count=0;for(let n=1;n<=doc.numPages;n++)count+=(await (await doc.getPage(n)).getAnnotations()).filter(canFill).length;if(files[0]!==file||current[1]!=='Fill PDF form')return;fill={doc,count,values:new Map(),notes:[],layer:null};const page=document.getElementById('fillPage');page.max=doc.numPages;page.value=1;await renderFillPage()}catch(e){if(files[0]===file)status.textContent=friendly(e)}}
+  async function prepareFill(){const file=files[0];fill?.layer?.remove();fill=null;closeToolPages();try{const doc=await Processing.pdf({isEvalSupported:false,data:await bytes(file)}).promise;const perPage=[];for(let n=1;n<=doc.numPages;n++)perPage.push((await (await doc.getPage(n)).getAnnotations()).filter(canFill));if(files[0]!==file||current[1]!=='Fill PDF form')return doc.destroy();const state=fill={doc,count:perPage.flat().length,values:new Map(),notes:[],layer:null};const page=document.getElementById('fillPage');page.max=doc.numPages;page.value=1;
+    await openToolPages(doc,{renderOptions:{annotationMode:pdfjsLib.AnnotationMode.ENABLE_FORMS},decorate:(slot,n,base)=>fillLayer(state,pageLayer(slot,n),n,base,perPage[n-1])});
+    signHelp.textContent=(doc.numPages>1?`${doc.numPages} pages. `:'')+(state.count?'Fill the fields, or click a page to add text.':'This PDF has no form fields. Click where you want to write, then type.')}catch(e){if(files[0]===file)status.textContent=friendly(e)}}
   const canFill=a=>a.subtype==='Widget'&&a.fieldName&&!a.readOnly&&!a.hidden&&(a.fieldType==='Tx'||a.fieldType==='Ch'||a.fieldType==='Btn'&&(a.checkBox||a.radioButton));
   // The form's own text size, or 0 for automatic. Multi-line boxes often carry an oversized one, so that counts as automatic.
   const fieldSize=a=>{const size=a.defaultAppearanceData?.fontSize||0;return a.multiLine&&size>24?0:size};
   function fieldInput(a,state,unit){const {values}=state,name=a.fieldName,now=values.has(name)?values.get(name).value:a.fieldValue,set=value=>values.set(name,{type:a.fieldType,value,field:a});let el;
-    if(a.fieldType==='Btn'){el=document.createElement('input');const on=a.checkBox?a.exportValue:a.buttonValue;el.type=a.checkBox?'checkbox':'radio';el.name='pdf-'+name;el.checked=now===on;el.dataset.on=on;el.onchange=()=>{set(el.checked?on:'Off');if(a.checkBox)state.layer.querySelectorAll('input[type=checkbox]').forEach(x=>{if(x!==el&&x.name===el.name)x.checked=el.checked&&x.dataset.on===on})}}
+    if(a.fieldType==='Btn'){el=document.createElement('input');const on=a.checkBox?a.exportValue:a.buttonValue;el.type=a.checkBox?'checkbox':'radio';el.name='pdf-'+name;el.checked=now===on;el.dataset.on=on;el.onchange=()=>{set(el.checked?on:'Off');if(a.checkBox)toolPages.querySelectorAll('input[type=checkbox]').forEach(x=>{if(x!==el&&x.name===el.name)x.checked=el.checked&&x.dataset.on===on})}}
     else if(a.fieldType==='Ch'){el=document.createElement('select');const chosen=[].concat(now??[]);el.multiple=!a.combo&&a.multiSelect;if(!a.combo)el.size=Math.max(2,a.options.length);if(a.combo&&!a.options.some(o=>chosen.includes(o.exportValue)))el.append(new Option(chosen[0]||'',chosen[0]||'',true,true));for(const o of a.options)el.append(new Option(o.displayValue,o.exportValue,false,chosen.includes(o.exportValue)||chosen.includes(o.displayValue)));el.onchange=()=>set([...el.selectedOptions].map(o=>o.value).filter(Boolean))}
     else{el=document.createElement(a.multiLine?'textarea':'input');if(a.maxLen)el.maxLength=a.maxLen;el.value=[].concat(now??'').join('\n');el.oninput=()=>set(el.value)}
-    const height=(a.rect[3]-a.rect[1])*unit,size=fieldSize(a)||Math.min(12,(a.rect[3]-a.rect[1])*.7);el.setAttribute('aria-label',a.alternativeText||name);el.title=a.alternativeText||name;el.style.cssText=`position:absolute;box-sizing:border-box;margin:0;padding:0 2px;border:1px solid #bb7282;border-radius:2px;background:#fff8f9;color:#202020;resize:none;font:${Math.max(7,Math.min(size*unit,height*.85))}px Arial,sans-serif`;if(a.fieldType==='Btn')el.style.accentColor='#173b32';return el}
-  function noteInput(note,state,unit){const el=document.createElement('input');el.value=note.text;el.setAttribute('aria-label','Added text');const fit=()=>el.style.width=Math.max(3,el.value.length+1)+'ch';el.style.cssText=`position:absolute;box-sizing:content-box;margin:0;padding:0;border:0;outline:1px dashed #bb7282;background:transparent;color:#202020;max-width:${(1-note.x)*100}%;font:${note.size*unit}px/1.2 Arial,sans-serif;height:1.2em;left:${note.x*100}%;top:${note.y*100}%`;fit();el.oninput=()=>{note.text=el.value;fit()};el.onblur=()=>{if(!note.text.trim()){state.notes=state.notes.filter(x=>x!==note);el.remove()}};el.onclick=e=>e.stopPropagation();return el}
-  async function renderFillPage(){const state=fill;if(!state)return;const input=document.getElementById('fillPage'),pageNum=Math.max(1,Math.min(state.doc.numPages,Math.floor(+input.value)||1));input.value=pageNum;const turn=state.turn=(state.turn||0)+1;
-    const page=await state.doc.getPage(pageNum),base=page.getViewport({scale:1}),vp=page.getViewport({scale:Math.min(1.5,900/base.width)}),canvas=newCanvas(vp.width,vp.height),fields=(await page.getAnnotations()).filter(canFill);await page.render({canvasContext:canvas.getContext('2d'),viewport:vp,annotationMode:pdfjsLib.AnnotationMode.ENABLE_FORMS}).promise;if(fill!==state||state.turn!==turn)return;
-    signCanvas.width=canvas.width;signCanvas.height=canvas.height;signCanvas.getContext('2d').drawImage(canvas,0,0);signCanvas.style.maxWidth='none';signCanvas.style.width=Math.max(640,signStage.clientWidth-14)+'px';state.layer?.remove();const layer=state.layer=document.createElement('div');layer.style.cssText=`position:absolute;cursor:text;left:${signCanvas.offsetLeft}px;top:${signCanvas.offsetTop}px;width:${signCanvas.clientWidth}px;height:${signCanvas.clientHeight}px`;const unit=signCanvas.clientWidth/base.width;
-    for(const a of fields){const r=pdfjsLib.Util.normalizeRect(base.convertToViewportRectangle(a.rect)),el=fieldInput(a,state,unit);Object.assign(el.style,{left:r[0]/base.width*100+'%',top:r[1]/base.height*100+'%',width:(r[2]-r[0])/base.width*100+'%',height:(r[3]-r[1])/base.height*100+'%'});layer.append(el)}
-    state.notes.filter(n=>n.page===pageNum).forEach(n=>layer.append(noteInput(n,state,unit)));
-    layer.onclick=e=>{if(e.target!==layer)return;const r=layer.getBoundingClientRect(),size=Math.max(5,Math.min(72,+document.getElementById('fillSize').value||11)),note={page:pageNum,size,text:'',x:(e.clientX-r.left)/r.width,y:Math.max(0,(e.clientY-r.top-size*unit*.6)/r.height)};state.notes.push(note);const el=noteInput(note,state,unit);layer.append(el);el.focus()};
-    signStage.append(layer);const where=state.doc.numPages>1?`Page ${pageNum} of ${state.doc.numPages}. `:'';signHelp.textContent=where+(state.count?fields.length?'Fill the fields, or click the page to add text. Scroll to see the whole page.':'No fields on this page. Click to add text, or change the page.':'This PDF has no form fields. Click where you want to write, then type.')}
-  // Only a width change matters. A phone keyboard changes the height, and redrawing then would drop the field in use.
-  let fillWidth=innerWidth;window.addEventListener('resize',()=>{if(innerWidth===fillWidth)return;fillWidth=innerWidth;if(fill)renderFillPage()});
+    const height=(a.rect[3]-a.rect[1])*unit,size=fieldSize(a)||Math.min(12,(a.rect[3]-a.rect[1])*.7);el.setAttribute('aria-label',a.alternativeText||name);el.title=a.alternativeText||name;el.style.cssText=`position:absolute;box-sizing:border-box;margin:0;padding:0 2px;border:1px solid #bb7282;border-radius:2px;background:#fff8f9;color:#202020;resize:none;font:max(7px,calc(var(--scale,1)*${Math.min(size,(a.rect[3]-a.rect[1])*.85)}px)) Arial,sans-serif`;if(a.fieldType==='Btn')el.style.accentColor='#173b32';return el}
+  function noteInput(note,state,unit){const el=document.createElement('input');el.value=note.text;el.setAttribute('aria-label','Added text');const fit=()=>el.style.width=Math.max(3,el.value.length+1)+'ch';el.style.cssText=`position:absolute;box-sizing:content-box;margin:0;padding:0;border:0;outline:1px dashed #bb7282;background:transparent;color:#202020;max-width:${(1-note.x)*100}%;font:calc(var(--scale,1)*${note.size}px)/1.2 Arial,sans-serif;height:1.2em;left:${note.x*100}%;top:${note.y*100}%`;fit();el.oninput=()=>{note.text=el.value;fit()};el.onblur=()=>{if(!note.text.trim()){state.notes=state.notes.filter(x=>x!==note);el.remove()}};el.onclick=e=>e.stopPropagation();return el}
+  function renderFillPage(){const input=document.getElementById('fillPage');if(!fill||!toolView)return;const n=Math.max(1,Math.min(fill.doc.numPages,Math.floor(+input.value)||1));input.value=n;toolView.goTo(n)}
+  function fillLayer(state,layer,pageNum,base,fields){layer.style.cursor='text';const unit=()=>layer.getBoundingClientRect().width/base.width;
+    for(const a of fields){const r=pdfjsLib.Util.normalizeRect(base.convertToViewportRectangle(a.rect)),el=fieldInput(a,state,1);Object.assign(el.style,{left:r[0]/base.width*100+'%',top:r[1]/base.height*100+'%',width:(r[2]-r[0])/base.width*100+'%',height:(r[3]-r[1])/base.height*100+'%'});layer.append(el)}
+    state.notes.filter(n=>n.page===pageNum).forEach(n=>layer.append(noteInput(n,state,1)));
+    layer.onclick=e=>{if(e.target!==layer)return;const r=layer.getBoundingClientRect(),size=Math.max(5,Math.min(72,+document.getElementById('fillSize').value||11)),note={page:pageNum,size,text:'',x:(e.clientX-r.left)/r.width,y:Math.max(0,(e.clientY-r.top-size*unit()*.6)/r.height)};state.notes.push(note);const el=noteInput(note,state,1);layer.append(el);el.focus()}}
   // Draws text in any script inside a field's box and returns it as a PNG.
   function fieldImage(text,w,h,size,multiline,border,background){const k=4,c=newCanvas(Math.max(1,Math.round(w*k)),Math.max(1,Math.round(h*k))),ctx=c.getContext('2d');let px=size*k,lines;const layout=()=>{ctx.font=`${px}px Arial,sans-serif`;lines=[];for(const part of text.split('\n')){let line='';for(const word of part.split(' ')){const next=line?line+' '+word:word;if(multiline&&line&&ctx.measureText(next).width>c.width-4*k){lines.push(line);line=word}else line=next}lines.push(line)}return lines.every(l=>ctx.measureText(l).width<=c.width-4*k)&&lines.length*px*1.25<=c.height};while(!layout()&&px>4*k)px-=1;if(background){ctx.fillStyle=background;ctx.fillRect(0,0,c.width,c.height)}if(border){ctx.strokeStyle=border;ctx.lineWidth=k;ctx.strokeRect(k/2,k/2,c.width-k,c.height-k)}ctx.fillStyle='#000';ctx.textBaseline='middle';lines.forEach((l,i)=>ctx.fillText(l,2*k,multiline?px*1.25*(i+.5)+k:c.height/2));return toBlob(c,'image/png')}
   // pdf-lib neither wraps to fit nor shrinks multi-line text, so long answers would be cut off.
@@ -449,7 +572,7 @@
     if(marks||ten||other||has('certificate'))return ten&&!other?marks?slot('class-10-marksheet','class-10-certificate'):slot('class-10-certificate'):'';
     if(has('address','aadhaar','aadhar'))return slot('address-proof');
     return has('photo','photograph','selfie','pic')?slot('photo'):''}
-  function renderPack(){const form=packForm(),host=document.getElementById('packFiles');formNote(document.getElementById('packNote'),form,'Needs: '+form.files.filter(x=>x.required).map(x=>x.label.toLowerCase()).join(', ')+'.');document.getElementById('packReport').replaceChildren();packRows=files.map(file=>packRows.find(x=>x.file===file)||{file,slot:guessSlot(file,form)});host.replaceChildren(...packRows.map(row=>{const label=document.createElement('label'),select=document.createElement('select');label.textContent=row.file.name;label.style.cssText='overflow-wrap:anywhere;color:inherit';select.append(new Option('Choose what this is',''),...form.files.map(x=>new Option(x.label,x.id)),new Option('Leave out','skip'));select.value=row.slot;select.onchange=()=>{row.slot=select.value};label.append(select);return label}))}
+  function renderPack(){const form=packForm(),host=document.getElementById('packFiles');formNote(document.getElementById('packNote'),form,'Needs: '+form.files.filter(x=>x.required).map(x=>x.label.toLowerCase()).join(', ')+'. '+form.files.filter(f=>f.basis==='suggested'||f.basis==='derived').map(f=>f.label+' dimensions are '+f.basis+'.').join(' '));document.getElementById('packReport').replaceChildren();packRows=files.map(file=>packRows.find(x=>x.file===file)||{file,slot:guessSlot(file,form)});host.replaceChildren(...packRows.map(row=>{const label=document.createElement('label'),select=document.createElement('select');label.textContent=row.file.name;label.style.cssText='overflow-wrap:anywhere;color:inherit';select.append(new Option('Choose what this is',''),...form.files.map(x=>new Option(x.label,x.id)),new Option('Leave out','skip'));select.value=row.slot;select.onchange=()=>{row.slot=select.value};label.append(select);return label}))}
   async function firstPageImage(file){if(!isPdf(file))return openImage(file);return (await pdfPages(file))[0].draw(3)}
   // True when the top corners of the photo are light. The bottom is usually clothing.
   function whiteBackground(canvas){const w=Math.max(1,Math.round(canvas.width*.12)),h=Math.max(1,Math.round(canvas.height*.15)),ctx=canvas.getContext('2d');return [0,canvas.width-w].every(x=>{const px=ctx.getImageData(x,0,w,h).data;let dark=0;for(let i=0;i<px.length;i+=4)if(Math.min(px[i],px[i+1],px[i+2])<205)dark++;return dark/(px.length/4)<.15})}
@@ -488,9 +611,178 @@
     else if(name==='Add a signature'){const pdf=await PDFDocument.load(await bytes(files[0])),pageNum=Math.max(1,Math.min(pdf.getPageCount(),+(document.getElementById('signaturePage').value||1))),p=pdf.getPages()[pageNum-1],pos=signaturePositions.get(pageNum)||[.5,.5],imageMode=document.getElementById('signatureMode').value==='image';if(imageMode){if(!signaturePng)throw Error('Upload a signature image first.');const img=await pdf.embedPng(new Uint8Array(await signaturePng.arrayBuffer())),w=p.getWidth()*.28,h=w*img.height/img.width;p.drawImage(img,{x:Math.max(0,Math.min(p.getWidth()-w,pos[0]*p.getWidth()-w/2)),y:Math.max(0,Math.min(p.getHeight()-h,(1-pos[1])*p.getHeight()-h/2)),width:w,height:h})}else{const text=document.getElementById('signature').value.trim();if(!text)throw Error('Type your signature first.');const font=await pdf.embedFont(StandardFonts.TimesRomanItalic),size=22,latin=isLatin(text),tw=latin?font.widthOfTextAtSize(text,size):0;if(!latin){/* the built-in font is Latin only */const img=await pdf.embedPng(await (await textImage(text)).arrayBuffer()),h=size*1.8,w=h*img.width/img.height;p.drawImage(img,{x:Math.max(0,Math.min(p.getWidth()-w,pos[0]*p.getWidth()-w/2)),y:Math.max(0,Math.min(p.getHeight()-h,(1-pos[1])*p.getHeight()-h/2)),width:w,height:h})}else p.drawText(text,{x:Math.max(0,Math.min(p.getWidth()-tw,pos[0]*p.getWidth()-tw/2)),y:Math.max(0,Math.min(p.getHeight()-size,(1-pos[1])*p.getHeight()-size/2)),size,font,color:rgb(.12,.12,.12)})}download(new Blob([await pdf.save()],{type:'application/pdf'}),'pdf-editor-signed.pdf')}
     else if(name==='Compare documents'){if(files.length<2)throw Error('Choose two PDFs to compare.');let strings=[];for(const f of files.slice(0,2)){const d=await pdfjsLib.getDocument({isEvalSupported:false,data:await bytes(f)}).promise;let s='';for(let n=1;n<=d.numPages;n++)s+=(await (await d.getPage(n)).getTextContent()).items.map(x=>x.str).join(' ');strings.push(s)}document.getElementById('textout').value=strings.some(s=>!s.trim())?'No selectable text in one or both files. Try Extract PDF text for scanned pages.':strings[0]===strings[1]?'The extracted text matches.':'The extracted text differs. This compares text only, not layout or images.'}
     dirty=false;
-    if(applyToDocument){if(!pendingResult)throw Error('This operation did not produce a document.');const {blob,name}=pendingResult,file=new File([blob],name,{type:blob.type});revisions=revisions.slice(0,revisionIndex+1);revisions.push({files:[file],label:current[1]+' applied'});if(revisions.length>20)revisions.shift();revisionIndex=revisions.length-1;const label=revisions[revisionIndex].label;setBusy(false);revisionReplay=true;pick(definitions[2],false,true);setFiles([file]);revisionReplay=false;setStatusKind('success');status.textContent=label+'. Choose another tool, undo, or download your current document.';historyButtons()}else{setStatusKind('success');status.textContent=done;exportedDraft=!!byId('applyDocument')}return true;
-  }catch(e){setStatusKind('error');status.textContent=friendly(e);return false}finally{applying=false;pendingResult=null;setBusy(false);btn.disabled=false;btn.textContent=buttonText()}}
+    if(applyToDocument){if(!pendingResult)throw Error('This operation did not produce a document.');const {blob,name}=pendingResult,origin=(revisions[0]?.files[0]||files[0])?.name||name,file=new File([blob],origin.replace(/\.[^.]+$/,'').replace(/-edited$/,'')+'-edited'+(name.match(/\.[^.]+$/)?.[0]||''),{type:blob.type});revisions=revisions.slice(0,revisionIndex+1);revisions.push({files:[file],label:current[1]+' applied'});if(revisions.length>20)revisions.shift();revisionIndex=revisions.length-1;const label=revisions[revisionIndex].label;setBusy(false);revisionReplay=true;pick(definitions[2],false,true);setFiles([file]);revisionReplay=false;setStatusKind('success');status.textContent=label+'. Choose another tool, undo, or download your current document.';historyButtons()}else{setStatusKind('success');status.textContent=done;exportedDraft=!!byId('applyDocument')}return true;
+  }catch(e){setStatusKind('error');status.textContent=Processing.cancelled?'Cancelled. Adjust the settings or retry.':friendly(e);return false}finally{Processing.finish();applying=false;pendingResult=null;setBusy(false);btn.disabled=false;btn.textContent=buttonText()}}
+  /* Workspace: document tabs, tool palette, recent tools, splitter and page-wide drop.
+     A tab keeps its files and version history. Leaving a tab saves pending edits with the same auto-save a tool switch uses. */
+  // Tools whose changes live on the page (not in settings). Only these are applied automatically when leaving a tab.
+  const startCollapsed=(()=>{try{return localStorage.getItem('shoshin.sideCollapsed')}catch{return null}})();
+  const trackedEdits=['Edit PDF text','Fill PDF form','Add a signature','Redact a PDF','Annotate PDF'];
+  let toastTimer=0;
+  function toast(text){const el=byId('toast');el.textContent=text;el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,3500)}
+  const store=(key,value)=>{try{value==null?localStorage.removeItem(key):localStorage.setItem(key,value)}catch{/* storage can be off; layout still works */}};
+  const stored=key=>{try{return localStorage.getItem(key)}catch{return null}};
+  const tabName=list=>!list.length?'No file':list.length===1?list[0].name.replace(/-edited(\.[^.]+)$/,' (edited)$1'):list.length+' files';
+  const unsaved=t=>t===active?dirty||revisionIndex>t.saved:!!t.draft||t.revisionIndex>t.saved;
+  const syncUrl=()=>{const url=new URL(location.href);if(toolChosen)url.searchParams.set('tool',Object.keys(deepLinks).find(k=>deepLinks[k]===current[1]));else url.searchParams.delete('tool');history.replaceState(null,'',url)};
+  function markActiveTab(){const el=document.querySelector('.doc-tab.is-active');if(el&&active)el.classList.toggle('is-unsaved',unsaved(active))}
+  function renderTabs(){
+    if(files.length&&!active){active={id:++tabSeq,saved:0};tabs.push(active)}
+    byId('docTabs').hidden=!tabs.length||!files.length&&tabs.length<2;
+    if(active)signWorkspace.setAttribute('aria-labelledby','doc-tab-'+active.id);else signWorkspace.removeAttribute('aria-labelledby');
+    byId('tabList').replaceChildren(...tabs.map(t=>{
+      const on=t===active,name=tabName(on?files:t.files),wrap=document.createElement('div'),tab=document.createElement('button'),close=document.createElement('button');
+      wrap.className='doc-tab'+(on?' is-active':'')+(unsaved(t)?' is-unsaved':'');
+      tab.type=close.type='button';tab.id='doc-tab-'+t.id;tab.setAttribute('role','tab');tab.setAttribute('aria-selected',String(on));tab.setAttribute('aria-controls','signatureWorkspace');tab.tabIndex=on?0:-1;tab.title=name;
+      tab.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v5h5"/></svg><span></span><i class="dot" aria-hidden="true"></i>';const keep=name.length-((/( \(edited\))?\.[^.]{1,5}$/.exec(name)?.[0].length||0)+4);tab.querySelector('span').append(...[name.slice(0,Math.max(0,keep)),name.slice(Math.max(0,keep))].map(s=>Object.assign(document.createElement('span'),{textContent:s})));tab.setAttribute('aria-label',name);/* the end of the name and its extension stay visible; the middle gives way */
+      tab.onclick=()=>switchTo(t);
+      close.className='close-tab';close.setAttribute('aria-label','Close '+name);close.title='Close';close.textContent='×';close.onclick=()=>closeTab(t);
+      wrap.append(tab,close);return wrap}));
+  }
+  byId('tabList').onkeydown=e=>{const all=[...byId('tabList').querySelectorAll('[role=tab]')],i=all.indexOf(document.activeElement);if(i<0)return;const to=e.key==='ArrowRight'?i+1:e.key==='ArrowLeft'?i-1:e.key==='Home'?0:e.key==='End'?all.length-1:null;if(to==null)return;e.preventDefault();all[(to+all.length)%all.length].focus()};
+  async function leaveTab(){ // false keeps the user on this tab
+    if(busy)return false;
+    const tool=toolChosen?current:null;
+    if(current[1]==='Edit PDF text'&&![...textEdits.values()].some(edits=>edits.size)){dirty=false;exportedDraft=false}
+    let draft=null;
+    if(tool&&trackedEdits.includes(tool[1])&&(dirty||exportedDraft)&&byId('applyDocument')){if(!await process(true))return false;toast(tool[1]+' changes saved to '+tabName(files)+'.')}
+    else if(dirty)draft=Object.fromEntries([...controls.querySelectorAll('input[id],select[id],textarea[id]')].filter(el=>el.type!=='file').map(el=>[el.id,el.type==='checkbox'||el.type==='radio'?el.checked:el.value]));
+    dirty=false;exportedDraft=false;
+    if(active)Object.assign(active,{files:[...files],revisions,revisionIndex,tool,draft});
+    return true;
+  }
+  async function enterTab(t){
+    active=t;revisionReplay=true;
+    try{await pick(definitions[2],false,true);revisions=t.revisions;revisionIndex=t.revisionIndex;if(t.tool)await pick(t.tool,false);if(t.files.length)setFiles(t.files)}
+    finally{revisionReplay=false}
+    if(t.draft){for(const [id,value] of Object.entries(t.draft)){const el=controls.querySelector('#'+CSS.escape(id));if(!el)continue;if(typeof value==='boolean')el.checked=value;else el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}))}t.draft=null;dirty=true;historyButtons()}
+    historyButtons();renderTabs();syncUrl();byId('doc-tab-'+t.id)?.focus({preventScroll:true});
+  }
+  async function switchTo(t){if(t!==active&&await leaveTab())await enterTab(t)}
+  async function openInTab(list){
+    if(!list.length||busy)return;
+    try { Processing.selection(list) } catch(e) { toast(e.message); return }
+    if(!files.length)return setFiles(list);
+    const tool=toolChosen?current:null;
+    if(!await leaveTab())return;
+    active={id:++tabSeq,saved:0};tabs.push(active);
+    await pick(definitions[2],false,true);
+    if(tool&&list.every(f=>fitsTool(f,tool))&&(list.length===1||tool[4]==='multiple'))await pick(tool,false);
+    setFiles(list);renderTabs();syncUrl();
+  }
+  async function closeTab(t){
+    if(busy)return;
+    const name=tabName(t===active?files:t.files);
+    if(unsaved(t)&&!confirm('Close '+name+'? Changes in this tab have not been downloaded and will be lost.'))return;
+    const i=tabs.indexOf(t);
+    if(t!==active){tabs.splice(i,1);return renderTabs()}
+    dirty=false;exportedDraft=false;
+    tabs.splice(i,1);active=null;
+    const next=tabs[Math.min(i,tabs.length-1)];
+    if(next)return enterTab(next);
+    await pick(definitions[2],true,true);tabs=[];renderTabs();
+  }
+  function restoreInput(){openInNewTab=false;input.multiple=!toolChosen||current[4]==='multiple';input.accept=toolInputAccept(toolChosen?current:definitions[0])}
+  function openPicker(){if(busy)return;openInNewTab=!!files.length;if(openInNewTab){input.multiple=true;input.accept=toolInputAccept(definitions[0])}input.click()}
+  input.onchange=()=>{const list=[...input.files],fresh=openInNewTab;input.value='';restoreInput();fresh?openInTab(list):setFiles(list)};
+  input.addEventListener('cancel',restoreInput);
+  byId('choose').onclick=e=>{e.stopPropagation();openInNewTab=false;input.click()};
+  byId('newTab').onclick=openPicker;
+
+  // Recent tools sit under the tool selector so a second or third tool on the same document is one click away.
+  try{recent=JSON.parse(stored('shoshin.recentTools'))||[]}catch{recent=[]}
+  function renderRecent(){
+    const items=recent.map(n=>definitions.find(d=>d[1]===n)).filter(d=>d&&!(toolChosen&&d===current)&&canKeep(d)).slice(0,4),box=byId('recentTools');
+    box.hidden=!items.length||!files.length;
+    box.replaceChildren(...items.map(d=>{const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=d[1];b.onclick=()=>pick(d);return b}));
+  }
+  function workspaceChanged(){
+    if(toolChosen&&current!==lastTool){recent=[current[1],...recent.filter(n=>n!==current[1])].slice(0,6);store('shoshin.recentTools',JSON.stringify(recent));setCollapsed(false)}
+    lastTool=toolChosen?current:null;
+    renderRecent();renderTabs();setSide(sideWidth);
+  }
+
+  // Command palette: every tool, open documents and file actions.
+  const palette=byId('palette'),paletteSearch=byId('paletteSearch'),paletteList=byId('paletteList');
+  let paletteItems=[],paletteAt=0;
+  function paletteEntries(){
+    const words=paletteSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean),match=text=>words.every(w=>text.includes(w)),out=[];
+    const tools=catalogue.filter(d=>match(grid.querySelector(`.tool[data-name="${d[1]}"]`).dataset.search));
+    for(const d of [...tools.filter(d=>canKeep(d)),...tools.filter(d=>!canKeep(d))])out.push({label:d[1],hint:files.length&&!canKeep(d)?'Needs different files':toolChosen&&d===current?'Current tool':d[2],icon:paths[definitions.indexOf(d)],run:()=>pick(d)});
+    for(const t of tabs)if(t!==active&&match(('switch document tab '+tabName(t.files)).toLowerCase()))out.push({label:'Switch to '+tabName(t.files),hint:'Open document',icon:'M5 3h9l5 5v13H5zM14 3v5h5',run:()=>switchTo(t)});
+    if(match('open file add document new tab upload'))out.push({label:files.length?'Open another document':'Open a file',hint:'Ctrl+O',icon:'M12 5v14M5 12h14',run:openPicker});
+    if(files.length===1&&match('download current save'))out.push({label:'Download current',hint:'Save the version shown',icon:'M12 3v13m-5-5 5 5 5-5M4 21h16',run:()=>byId('downloadCurrent').click()});
+    return out;
+  }
+  function renderPalette(){
+    paletteItems=paletteEntries();paletteAt=Math.min(paletteAt,Math.max(0,paletteItems.length-1));
+    paletteList.replaceChildren(...paletteItems.map((item,i)=>{const li=document.createElement('li');li.id='palette-'+i;li.setAttribute('role','option');li.setAttribute('aria-selected',String(i===paletteAt));li.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+item.icon+'"/></svg><span><b></b><small></small></span>';li.querySelector('b').textContent=item.label;li.querySelector('small').textContent=item.hint;li.onclick=()=>runPalette(i);li.onpointermove=()=>{if(paletteAt!==i){paletteAt=i;markPalette()}};return li}));
+    if(!paletteItems.length){const li=document.createElement('li');li.className='palette-empty';li.textContent='No tools match.';paletteList.append(li)}
+    markPalette();
+  }
+  function markPalette(){paletteList.querySelectorAll('[role=option]').forEach((li,i)=>li.setAttribute('aria-selected',String(i===paletteAt)));const on=byId('palette-'+paletteAt);if(on){paletteSearch.setAttribute('aria-activedescendant',on.id);on.scrollIntoView({block:'nearest'})}else paletteSearch.removeAttribute('aria-activedescendant')}
+  function runPalette(i){const item=paletteItems[i];if(!item)return;palette.close();item.run()}
+  function openPalette(){if(busy||palette.open)return;info.open&&info.close();paletteSearch.value='';paletteAt=0;renderPalette();palette.showModal();paletteSearch.focus()}
+  paletteSearch.oninput=()=>{paletteAt=0;renderPalette()};
+  paletteSearch.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();palette.close();return}if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const n=paletteItems.length;if(n){paletteAt=(paletteAt+(e.key==='ArrowDown'?1:-1)+n)%n;markPalette()}}else if(e.key==='Enter'){e.preventDefault();runPalette(paletteAt)}};
+  palette.onclick=e=>{if(e.target===palette)palette.close()}; // a click on the backdrop
+  byId('openPalette').onclick=byId('toolbarFind').onclick=openPalette;
+  document.addEventListener('keydown',e=>{
+    if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey)return;
+    const key=e.key.toLowerCase();
+    if(key==='k'){e.preventDefault();palette.open?palette.close():openPalette()}
+    else if(key==='o'){e.preventDefault();openPicker()}
+  });
+
+  // Splitter between the document and the tool panel. Width is remembered; collapse is per visit.
+  const splitter=byId('splitter'),SIDE='shoshin.sideWidth';
+  let sideWidth=+stored(SIDE)||340;
+  function setSide(px,save){
+    const room=signWorkspace.clientWidth,max=room?Math.max(260,Math.min(640,room-380)):640; // hidden workspace has no width yet
+    sideWidth=Math.round(Math.min(max,Math.max(260,px)));
+    signWorkspace.style.setProperty('--side',sideWidth+'px');
+    splitter.setAttribute('aria-valuemin','260');splitter.setAttribute('aria-valuemax',String(max));splitter.setAttribute('aria-valuenow',String(sideWidth));splitter.setAttribute('aria-valuetext','Tool panel '+sideWidth+' pixels wide');
+    if(save)store(SIDE,sideWidth);
+  }
+  function setCollapsed(on){
+    signWorkspace.classList.toggle('side-collapsed',on);
+    const toggle=byId('sideToggle');toggle.setAttribute('aria-expanded',String(!on));toggle.querySelector('span').textContent=on?'Show panel':'Hide panel';store('shoshin.sideCollapsed',on?'1':null);
+  }
+  byId('sideToggle').onclick=()=>setCollapsed(!signWorkspace.classList.contains('side-collapsed'));
+  splitter.onpointerdown=e=>{
+    if(e.button)return;
+    e.preventDefault();splitter.setPointerCapture(e.pointerId);signWorkspace.classList.add('is-resizing');
+    const right=signWorkspace.getBoundingClientRect().right,half=splitter.offsetWidth/2;
+    splitter.onpointermove=m=>setSide(right-m.clientX-half);
+    splitter.onpointerup=splitter.onpointercancel=()=>{splitter.onpointermove=splitter.onpointerup=null;signWorkspace.classList.remove('is-resizing');setSide(sideWidth,true)};
+  };
+  splitter.onkeydown=e=>{
+    const by=e.shiftKey?80:24,to={ArrowLeft:sideWidth+by,ArrowRight:sideWidth-by,Home:260,End:9999}[e.key];
+    if(e.key==='Enter'){e.preventDefault();setCollapsed(true);byId('sideToggle').focus();return}
+    if(to==null)return;
+    e.preventDefault();setSide(to,true);
+  };
+  addEventListener('resize',()=>setSide(sideWidth));
+  setSide(sideWidth);
+
+  // Files can be dropped anywhere. The file bar keeps its meaning (add to or replace the selection); elsewhere opens a new tab.
+  const overlay=byId('dropOverlay'),overlayText=byId('dropOverlayText');
+  let dragDepth=0;
+  const carriesFiles=e=>[...(e.dataTransfer?.types||[])].includes('Files');
+  const ownInput=e=>e.target.closest?.('input[type=file]');
+  const dropMeaning=e=>e.target.closest?.('#drop')?(files.length&&input.multiple?'Drop to add to this selection':files.length?'Drop to replace this file':'Drop to open'):files.length?'Drop to open in a new tab':'Drop to open';
+  addEventListener('dragenter',e=>{if(!carriesFiles(e)||busy)return;dragDepth++;overlay.hidden=false;overlayText.textContent=dropMeaning(e)});
+  addEventListener('dragleave',e=>{if(carriesFiles(e)&&--dragDepth<=0){dragDepth=0;overlay.hidden=true}});
+  addEventListener('dragover',e=>{if(!carriesFiles(e)||ownInput(e))return;e.preventDefault();if(!busy)overlayText.textContent=dropMeaning(e)});
+  addEventListener('drop',e=>{
+    if(!carriesFiles(e))return;
+    dragDepth=0;overlay.hidden=true;
+    if(ownInput(e))return;
+    e.preventDefault();
+    if(!busy&&!e.target.closest?.('#drop'))openInTab([...e.dataTransfer.files]);
+  });
   if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{/* the site still works online */});
   if(requested&&deepLinks[requested]){const target=definitions.find(d=>d[1]===deepLinks[requested]);if(target)pick(target,false)}
+  if(startCollapsed)setCollapsed(true);
 })();
 

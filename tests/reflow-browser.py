@@ -15,8 +15,8 @@ try:
         browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'));context=browser.new_context(service_workers='block');page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto(f'http://127.0.0.1:{server.server_port}/?tool=edit-text');page.set_input_files('#file',folder/'source.pdf');page.locator('.pdf-text-choice').first.click()
         page.fill('#textReplacement',replacement);page.fill('#textColumnWidth','180');page.wait_for_selector('.sign-help:has-text("Live PDF preview")')
-        assert page.locator('#signStage').evaluate("e=>e.classList.contains('native-text-preview')")
-        with page.expect_download() as download:page.click('.process')
+        assert page.locator('#editSurface').evaluate("e=>e.classList.contains('native-text-preview')")
+        with page.expect_download() as download:page.click('.process');page.click('#saveReview')
         out=pymupdf.open(download.value.path());assert ' '.join(out[0].get_text().split())==replacement
         lines=[line for block in out[0].get_text('dict')['blocks'] if 'lines' in block for line in block['lines']]
         assert len(lines)>2
