@@ -1,6 +1,6 @@
 /* Surgical PDF text replacement: only changed text operands are rewritten.
    Unsupported encodings/runs fail explicitly; no page rasterization or font substitution. */
-window.ShoshinText = (() => {
+window.PDFEditorText = (() => {
   const {PDFName,PDFArray,PDFDict,PDFRawStream,decodePDFRawStream,parseToUnicode,StandardFontEmbedder,StandardFonts}=PDFLib;
   const name=s=>PDFName.of(s), hex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
   function tokens(data){
@@ -89,7 +89,7 @@ window.ShoshinText = (() => {
         }
       }
       const annotations=page.node.lookupMaybe(name('Annots'),PDFArray);if(annotations)for(let i=0;i<annotations.size();i++){const a=annotations.lookup(i,PDFDict);if(a.get(name('Subtype'))?.toString()==='/Widget'){const r=a.lookupMaybe(name('Rect'),PDFArray);if(r){const v=r.asArray().map(x=>x.asNumber());obstacles.push({left:v[0],bottom:v[1],right:v[2],top:v[3]});}}}
-      if([...edits.values()].some(edit=>edit.paragraphFlow)){await ShoshinParagraphFlow.apply({pdf,page,runs,edits,obstacles});continue;}
+      if([...edits.values()].some(edit=>edit.paragraphFlow)){await PDFEditorParagraphFlow.apply({pdf,page,runs,edits,obstacles});continue;}
       const patches=new Map(),planned=[];for(const edit of edits.values()){const groups=matchRuns(runs,edit.original),group=groups[edit.occurrence||0];if(!group)throw Error('The selected text combines incompatible fonts or styles, or has an unsupported encoding. Select a smaller text span.');const first=group[0];if(!first.fontSize)throw Error('Invalid original font size');const flow=layout(group,edit,runs,obstacles.concat(planned),page);
         for(let i=0;i<flow.lines.length;i++)planned.push(runBounds(first,advance(first,first.enc.encode(flow.lines[i])),-i*flow.leading));
         for(let i=0;i<group.length;i++){const run=group[i],list=patches.get(run.streamIndex)||[];if(list.some(x=>x.start===run.start))throw Error('Overlapping PDF text selections');let code=run.prefix;

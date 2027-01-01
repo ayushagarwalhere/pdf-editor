@@ -1,4 +1,4 @@
-name: Deploy Shoshin to GitHub Pages
+name: Deploy PDF Editor to GitHub Pages
 
 on:
   push:

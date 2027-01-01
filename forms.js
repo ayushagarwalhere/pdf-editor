@@ -1,6 +1,6 @@
 /* Upload rules read from official notices. Each entry links to its source; update `checked` whenever you re-read it.
    Sizes are in KB. `px` is [width, height]. `exact: false` means the notice gives no pixel size, so ours is only a sensible default. */
-window.SHOSHIN_FORMS = (() => {
+window.PDF_EDITOR_FORMS = (() => {
   const checked = '19 Dec 2026';
   const certificate = (id, label, required = false) => ({ id, label, kind: 'pdf', min: 50, max: 300, required });
   const neet = 'https://cdnbbsr.s3waas.gov.in/s37bc1ec1d9c3426357e69acd5bf320061/uploads/2026/02/202602231394640855.pdf';

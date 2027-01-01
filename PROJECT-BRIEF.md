@@ -1,10 +1,10 @@
-# Shoshin | Product and engineering brief
+# PDF Editor | Product and engineering brief
 
 **Decision** — Keep the free, browser-based workspace. Make opening, checking and saving a document reliable on an ordinary phone before expanding the catalogue. A user should be able to tell which file is open, what will change and how to recover if the result is wrong.
 
-**Audience** — People combining, reducing or signing documents, and Indian applicants preparing photos, signatures and certificates for upload portals. These tasks often involve private files, precise limits and deadlines. The strongest reason to choose Shoshin is the combination of local processing, a visible original and application-specific checks.
+**Audience** — People combining, reducing or signing documents, and Indian applicants preparing photos, signatures and certificates for upload portals. These tasks often involve private files, precise limits and deadlines. The strongest reason to choose PDF Editor is the combination of local processing, a visible original and application-specific checks.
 
-**Product benchmark** — The user named iLovePDF as the reference for tool discovery. Shoshin groups common jobs with plain labels, filters and search. Users can also open a file before choosing a job. The competitive test is whether a first-time user can finish a real task accurately and confidently. Tool count alone is a poor indicator.
+**Product benchmark** — The user named iLovePDF as the reference for tool discovery. PDF Editor groups common jobs with plain labels, filters and search. Users can also open a file before choosing a job. The competitive test is whether a first-time user can finish a real task accurately and confidently. Tool count alone is a poor indicator.
 
 ## A file's journey
 
@@ -47,7 +47,7 @@ PDF.js reads page appearance, text and annotations. The Cantoo fork of pdf-lib 2
 
 Priorities below are recommendations. They separate launch gates from growth work. The redesign addresses initial selection and tool discovery. It does not establish production readiness.
 
-### P0 — Before recommending Shoshin for important documents
+### P0 — Before recommending PDF Editor for important documents
 
 | Owner | Work | Exit check |
 | --- | --- | --- |

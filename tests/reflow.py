@@ -6,7 +6,7 @@ ROOT=pathlib.Path(__file__).resolve().parent.parent
 folder=pathlib.Path(tempfile.mkdtemp())
 SCRIPT=r'''
 global.window=global;global.PDFLib=require('./vendor/cantoo-pdf-lib-2.11.1/pdf-lib.min.js');require('./text-engine.js');
-const fs=require('fs');(async()=>{const bytes=fs.readFileSync(process.argv[1]),edit=JSON.parse(process.argv[3]);const output=await ShoshinText.replace({arrayBuffer:async()=>bytes},new Map([[1,new Map([[0,edit]])]]));fs.writeFileSync(process.argv[2],output)})().catch(e=>{console.error(e.message);process.exit(1)});
+const fs=require('fs');(async()=>{const bytes=fs.readFileSync(process.argv[1]),edit=JSON.parse(process.argv[3]);const output=await PDF EditorText.replace({arrayBuffer:async()=>bytes},new Map([[1,new Map([[0,edit]])]]));fs.writeFileSync(process.argv[2],output)})().catch(e=>{console.error(e.message);process.exit(1)});
 '''
 def edit(source,original,replacement,width=180,fail=None):
     target=source.with_name(source.stem+'-edited.pdf')

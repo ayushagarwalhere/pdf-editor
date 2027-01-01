@@ -1,5 +1,5 @@
 /* Native styled paragraph flow. No font substitution, page images or text-size reduction. */
-window.ShoshinParagraphFlow = (() => {
+window.PDFEditorParagraphFlow = (() => {
   const N=s=>PDFLib.PDFName.of(s), ID=()=>[1,0,0,1,0,0];
   const mul=(a,b)=>[a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]];
   const matrix=r=>mul(r.ctm,r.matrix), base=r=>matrix(r)[5];

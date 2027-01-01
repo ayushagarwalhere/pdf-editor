@@ -1,4 +1,4 @@
-﻿# Shoshin workspace
+# PDF Editor workspace
 
 Students, applicants and people dealing with everyday documents need to see what they picked, decide what to change and save a usable copy. Lead with Choose files and searchable tools. Make personal document handling feel dependable on a small phone and a desktop.
 

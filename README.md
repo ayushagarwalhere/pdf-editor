@@ -1,4 +1,4 @@
-# Shoshin
+# PDF Editor
 
 Free, responsive PDF and image tools hosted as a static site on Vercel. The app has no accounts, database, or file upload service. Processing happens in the visitor's browser.
 
@@ -44,6 +44,6 @@ Run `python tests/paragraph-flow.py` for mixed fonts/colors/sizes, downstream mo
 
 ## Hosting and SEO
 
-The GitHub repository is connected to Vercel and pushes to `main` deploy to production. The live canonical host is `https://shoshinpdfeditor.vercel.app/`. Static tool landing pages, `robots.txt`, `sitemap.xml`, canonical URLs, social metadata, semantic headings, internal links, and a custom favicon are included. Submit the sitemap in Google Search Console and Bing Webmaster Tools after verifying site ownership. Rankings depend on many factors and cannot be promised.
+The GitHub repository is connected to Vercel and pushes to `main` deploy to production. The live canonical host is `https://pdf-editor.vercel.app/`. Static tool landing pages, `robots.txt`, `sitemap.xml`, canonical URLs, social metadata, semantic headings, internal links, and a custom favicon are included. Submit the sitemap in Google Search Console and Bing Webmaster Tools after verifying site ownership. Rankings depend on many factors and cannot be promised.
 
 

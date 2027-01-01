@@ -137,8 +137,8 @@ def main():
 
         # Every form preset lands on its own pixel size and KB range.
         page.goto(url)
-        page.wait_for_function("window.SHOSHIN_FORMS")
-        for form in page.evaluate("SHOSHIN_FORMS"):
+        page.wait_for_function("window.PDF_EDITOR_FORMS")
+        for form in page.evaluate("PDF_EDITOR_FORMS"):
             assert form["source"].startswith("https://") and form["checked"], form["id"]
             for spec in form["files"]:
                 if spec["kind"] == "pdf":
@@ -458,7 +458,7 @@ def main():
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(url)
         page.evaluate("navigator.serviceWorker.ready")
-        page.wait_for_function("caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('shoshin-')).map(k => caches.open(k).then(c => c.match('/vendor/heic-to-1.6.7/heic-to.js'))))).then(hits => hits.some(Boolean))")
+        page.wait_for_function("caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('pdf-editor-')).map(k => caches.open(k).then(c => c.match('/vendor/heic-to-1.6.7/heic-to.js'))))).then(hits => hits.some(Boolean))")
         context.set_offline(True)
         offline = True
         server.shutdown()

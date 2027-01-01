@@ -1,4 +1,4 @@
-﻿# Shoshin UI
+# PDF Editor UI
 
 Precise, warm and quiet. Never flashy, cluttered or corporate. Use paper panels, ink, one welcome illustration and short feedback. Nothing decorative competes with an open document.
 

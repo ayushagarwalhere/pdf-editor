@@ -25,7 +25,7 @@ for label, font, path in [('standard', 'helv', None), ('embedded', 'original', f
     source = folder / (label + '.pdf'); doc.save(source)
     script = r'''
 global.window=global;global.PDFLib=require('./vendor/cantoo-pdf-lib-2.11.1/pdf-lib.min.js');require('./text-engine.js');
-const fs=require('fs');(async()=>{const bytes=fs.readFileSync(process.argv[1]);const output=await ShoshinText.replace({arrayBuffer:async()=>bytes},new Map([[1,new Map([[0,{original:'Original font stays selectable',replacement:'selectable font stays Original'}]])]]));fs.writeFileSync(process.argv[2],output)})().catch(e=>{console.error(e);process.exit(1)});
+const fs=require('fs');(async()=>{const bytes=fs.readFileSync(process.argv[1]);const output=await PDF EditorText.replace({arrayBuffer:async()=>bytes},new Map([[1,new Map([[0,{original:'Original font stays selectable',replacement:'selectable font stays Original'}]])]]));fs.writeFileSync(process.argv[2],output)})().catch(e=>{console.error(e);process.exit(1)});
 '''
     target = folder / (label + '-edited.pdf')
     subprocess.run(['node', '-e', script, str(source), str(target)], cwd=ROOT, check=True)

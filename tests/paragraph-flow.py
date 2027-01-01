@@ -13,7 +13,7 @@ widget=pymupdf.Widget();widget.field_name='anchored';widget.field_type=pymupdf.P
 doc.new_page().insert_text((60,100),'Existing next page')
 source=folder/'source.pdf';doc.save(source)
 SCRIPT=r'''
-global.window=global;global.PDFLib=require('./vendor/cantoo-pdf-lib-2.11.1/pdf-lib.min.js');require('./paragraph-flow.js');require('./text-engine.js');const fs=require('fs');(async()=>{const bytes=fs.readFileSync(process.argv[1]),edit=JSON.parse(process.argv[3]);const result=await ShoshinText.replace({arrayBuffer:async()=>bytes},new Map([[1,new Map([[0,edit]])]]));fs.writeFileSync(process.argv[2],result);fs.writeFileSync(process.argv[2]+'.pages.json',JSON.stringify(result.sourcePages))})().catch(e=>{console.error(e);process.exit(1)});
+global.window=global;global.PDFLib=require('./vendor/cantoo-pdf-lib-2.11.1/pdf-lib.min.js');require('./paragraph-flow.js');require('./text-engine.js');const fs=require('fs');(async()=>{const bytes=fs.readFileSync(process.argv[1]),edit=JSON.parse(process.argv[3]);const result=await PDF EditorText.replace({arrayBuffer:async()=>bytes},new Map([[1,new Map([[0,edit]])]]));fs.writeFileSync(process.argv[2],result);fs.writeFileSync(process.argv[2]+'.pages.json',JSON.stringify(result.sourcePages))})().catch(e=>{console.error(e);process.exit(1)});
 '''
 def run(label,text,original='Plain bold words and italic'):
     target=folder/(label+'.pdf');edit={'original':original,'replacement':text,'columnWidth':240,'paragraphFlow':True}
