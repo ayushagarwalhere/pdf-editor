@@ -319,3 +319,60 @@ body:not(.has-file) .mobilePrivacy{display:block;font-size:13px;color:#27675d;ma
 .page-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}
 .page-tools label{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600}
 .page-tools input{width:64px;min-height:40px;border:1px solid #bcc5d8;border-radius:8px;padding:6px;text-align:center}
+/* Open document = editor workspace: one slim top bar (brand, title, tabs, file, history) and a viewer that fills the rest of the screen and scrolls inside. */
+@media(min-width:961px){
+ .has-file header{position:absolute;top:0;left:0;z-index:4;width:268px;border:0}
+ .has-file header .wrap{width:auto;margin:0 0 0 16px}
+ .has-file .bar{height:48px;gap:18px;font-size:14px}
+ .has-file .brand{font-size:20px;letter-spacing:-.8px;gap:7px}.has-file .brand img{width:26px;height:26px}
+ .has-file .bar nav{gap:0}.has-file .bar nav>a,.has-file #packShortcut,.has-file .private{display:none}
+ .has-file #workspace{height:100svh;min-height:560px;padding:0 0 10px;display:flex;flex-direction:column;background:linear-gradient(#fff 0 48px,var(--line) 48px 49px,var(--pale) 49px)}
+ .has-file #workspace .wrap{flex:1;min-height:0;width:auto;margin:0 16px;display:grid;grid-template-columns:252px auto minmax(0,1fr) auto auto auto;grid-template-rows:48px auto minmax(0,1fr);column-gap:12px;align-items:center}
+ .has-file .heading{display:contents}
+ .has-file h1{grid-area:1/2;font-size:18px;letter-spacing:-.3px;white-space:nowrap}
+ .has-file #docTabs{grid-area:1/3;margin:0;border:0;align-self:end;min-width:0}
+ .has-file .doc-tab [role=tab]{min-height:36px;padding-block:6px}
+ .has-file #drop{grid-area:1/4;margin:0!important;padding:0;border:0;background:none;box-shadow:none;gap:10px;min-width:0;max-width:300px}
+ .has-file .prompt{display:flex;align-items:baseline;gap:6px;min-width:0;white-space:nowrap}
+ .has-file .prompt strong{font-size:14px;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
+ .has-file .prompt span{font-size:13px}
+ .has-file #choose{min-height:34px;padding:5px 12px}.has-file #choose svg{width:17px;height:17px}
+ .has-file #documentHistory{grid-area:1/5;margin:0;padding:0;border:0;background:none;gap:6px;flex-wrap:nowrap}
+ .has-file #documentHistory button{min-height:34px;padding:5px 11px;font-size:14px}
+ .has-file #revisionLabel{flex:0 1 auto;min-width:0;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .has-file #reset{grid-area:1/6;padding:6px 13px;font-size:14px}
+ .has-file #fileline{grid-column:1/-1;grid-row:2}
+ .has-file #fileline.status-success,.has-file #fileline.status-error,.has-file #fileline.status-working{margin:8px auto 0;padding:6px 14px}
+ .has-file #signatureWorkspace{grid-column:1/-1;grid-row:3;align-self:stretch;margin-top:10px;min-height:0;height:100%;align-items:stretch;grid-template-rows:minmax(0,1fr)}
+ .has-file .side{overflow:auto;overscroll-behavior:contain;min-height:0}
+ .has-file #signatureWorkspace>#reader,.has-file #signatureWorkspace:is(.is-signing,.is-editing)>.sign-preview{min-height:0;display:flex;flex-direction:column;overflow:auto}
+ .has-file #signatureWorkspace>#reader{overflow:hidden}
+ .has-file .sign-preview>*{flex:none}
+ .has-file :is(#paper,#toolPages){min-height:0;flex:1 1 0;overscroll-behavior:contain}
+ .has-file #previewNote{padding:8px 16px}
+ /* Signature, Fill and Redact: hint and page tools share one row above the pages. */
+ .has-file #signatureWorkspace>.sign-preview:has(#toolPages:not([hidden])){padding:0;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr)}
+ .has-file .sign-preview:has(#toolPages:not([hidden]))>.sign-help{margin:0;padding:10px 16px;align-self:center}
+ .has-file .sign-preview:has(#toolPages:not([hidden]))>.page-tools{margin:0;padding:6px 12px;flex-wrap:nowrap}
+ .has-file .sign-preview>#toolPages{grid-column:1/-1;height:100%}
+ /* Text editor: status and selection properties share one row. */
+ .has-file .ew-root{flex:1 1 0;min-height:0;display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,max-content);grid-template-rows:auto auto auto minmax(0,1fr)}
+ .has-file .ew-toolbar,.has-file .ew-find,.has-file .ew-scroll{grid-column:1/-1}
+ .has-file .ew-toolbar{grid-row:1}.has-file .ew-status{grid-row:2;min-height:40px}.has-file .ew-props{grid-row:2;min-height:40px;padding-block:4px;border-left:1px solid var(--line)}.has-file .ew-find{grid-row:3}
+ .has-file .ew-scroll{grid-row:4;height:auto;min-height:0}
+ .has-file .ew-toolbar{padding-block:5px}
+ .has-file .toolbar{min-height:46px;padding-block:4px}
+}
+@media(min-width:961px) and (max-width:1180px){.has-file #revisionLabel,.has-file .prompt span{display:none}.has-file #workspace .wrap{column-gap:8px}}
+/* Phones and narrow windows: the same order, but slimmer rows above the page. */
+@media(max-width:960px){
+ .has-file #workspace{padding:10px 0 16px}
+ .has-file .heading{gap:10px}.has-file h1{font-size:20px;letter-spacing:-.3px}
+ .has-file #reset{padding:7px 12px;font-size:13px}
+ .has-file #docTabs{margin-top:8px}
+ .has-file #drop{padding:6px 10px;margin-top:8px!important}.has-file .prompt strong{font-size:14px}
+ .has-file #choose{min-height:40px;padding:6px 12px}
+ .has-file #documentHistory{margin:8px 0;padding:6px 8px;gap:6px}
+ .has-file #documentHistory button{min-height:40px;padding:6px 11px}
+}
+@media(max-width:600px){.has-file #revisionLabel{display:none}}

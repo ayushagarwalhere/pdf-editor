@@ -55,6 +55,14 @@ def main():
     widget.field_type, widget.field_name, widget.rect = pymupdf.PDF_WIDGET_TYPE_TEXT, "third", pymupdf.Rect(72, 200, 300, 222)
     form[2].add_widget(widget)
     form.save(FX / "form3.pdf")
+    make("twenty.pdf", 20)
+    twenty = pymupdf.open("pdf", (FX / "twenty.pdf").read_bytes())
+    twenty[0].insert_link({"kind": pymupdf.LINK_URI, "from": pymupdf.Rect(72, 120, 200, 140), "uri": "https://example.com/"})
+    for n, value in ((0, "keep me"), (4, "secret five")):
+        widget = pymupdf.Widget()
+        widget.field_type, widget.field_name, widget.rect, widget.field_value = pymupdf.PDF_WIDGET_TYPE_TEXT, f"f{n}", pymupdf.Rect(72, 200, 300, 222), value
+        twenty[n].add_widget(widget)
+    twenty.save(FX / "twenty.pdf", deflate=False); twenty.close()
     from PIL import Image
     Image.new("RGB", (300, 200), "white").save(FX / "photo.png")
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT)))
@@ -184,6 +192,7 @@ def main():
                 z.eval_on_selector("#paper", "e => e.scrollBy(e.clientWidth / 3, 400)")
                 wait_sharp(z)
             assert seen and seen[-1] >= 400, seen
+            assert all(v in (50, 67, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500) for v in seen), seen  # clean steps, 300% included
             ctx.close()
 
         # Phone: no splitter, no horizontal overflow, pages still fit the screen.
@@ -193,7 +202,7 @@ def main():
         page.wait_for_function(sharp)
 
         # Signature, Fill PDF form and Redact: every page in one scroll, sharp, placed on page 3.
-        def tool_page(tool, name, dpr=2):
+        def tool_page(tool, name, dpr=2, pages=12):
             ctx = browser.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=dpr, service_workers="block")
             t = ctx.new_page()
             t.route("**/ambient.js*", lambda r: r.abort())
@@ -202,7 +211,7 @@ def main():
             t.wait_for_selector(".process", state="attached")
             t.set_input_files("#file", FX / name)
             t.wait_for_selector("#toolPages .page-layer[data-page='3']", state="attached")
-            assert t.locator("#toolPages .pdf-page").count() == 12
+            assert t.locator("#toolPages .pdf-page").count() == pages
             wait_sharp(t, "#toolPages")
             return t
 
@@ -241,6 +250,29 @@ def main():
         assert t.locator("#toolPages .page-layer[data-page='3'] .redact-box").count() == 1
         out = pymupdf.open("pdf", pathlib.Path(download(t, ".process").path()).read_bytes())
         assert dark_pixels(out, 2) > 200 and dark_pixels(out, 0) < 50
+        t.context.close()
+
+        # Redacting page 5 of 20 rebuilds only page 5; every other page keeps its text, link and field.
+        t = tool_page("redact", "twenty.pdf", pages=20)
+        layer = t.locator("#toolPages .page-layer[data-page='5']")
+        layer.evaluate("e => e.scrollIntoView({block: 'start'})")
+        box = layer.bounding_box()
+        t.mouse.move(box["x"] + box["width"] * .08, box["y"] + box["height"] * .09)
+        t.mouse.down()
+        t.mouse.move(box["x"] + box["width"] * .6, box["y"] + box["height"] * .15, steps=4)
+        t.mouse.up()
+        raw = pathlib.Path(download(t, ".process").path()).read_bytes()
+        out = pymupdf.open("pdf", raw)
+        assert len(out) == 20 and "twenty.pdf page 1" in out[0].get_text() and "twenty.pdf page 20" in out[19].get_text()
+        assert out[0].get_links() and [w.field_value for w in out[0].widgets()] == ["keep me"]
+        assert not out[0].get_images() and len(out[4].get_images()) == 1
+        assert out[4].get_text() == "" and out[4].get_text(clip=pymupdf.Rect(40, 70, 360, 130)) == "" and not list(out[4].widgets())
+        assert all("page 5" not in pg.get_text() and "secret five" not in pg.get_text() for pg in out)
+        assert b"secret five" not in raw
+        assert dark_pixels(out, 4) > 200 and dark_pixels(out, 3) < 50
+        img = out.extract_image(out[4].get_images()[0][0])
+        assert img["width"] >= 595 * 200 / 72, img["width"]  # about 220 dpi
+        assert len(raw) < 400_000, len(raw)
         t.context.close()
 
         # Phone with touch: a swipe scrolls the pages, the page box jumps, and Draw boxes turns on drawing.
